@@ -39,6 +39,8 @@ import 'ui/idle_guard.dart';
 import 'ui/login_screen.dart';
 import 'ui/onboarding.dart';
 import 'ui/sales_entry.dart';
+import 'secretary/assistant.dart';
+import 'secretary/sala_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -190,6 +192,7 @@ class _CoachFlowEntryState extends State<CoachFlowEntry> {
     Snapshots.instance.clear();
     Confirmations.instance.clear();
     MorningBrief.instance.clear();
+    AssistantPrefs.instance.clear();
     Usage.clear();
     StartGuide.instance.clear();
     if (!mounted) return;
@@ -388,11 +391,12 @@ class _NavBadge extends StatelessWidget {
       );
 }
 
-enum Section { inicio, agenda, cobrancas, clientes, financeiro, relatorios, regras, mais, admin }
+enum Section { inicio, sala, agenda, cobrancas, clientes, financeiro, relatorios, regras, mais, admin }
 
 extension SectionDetails on Section {
   String get label => switch (this) {
         Section.inicio => 'Início',
+        Section.sala => 'Minhas missões',
         Section.agenda => 'Agenda',
         Section.cobrancas => 'Cobranças',
         Section.clientes => ProfessionalProfile.instance.terms.clientsTitle,
@@ -404,6 +408,7 @@ extension SectionDetails on Section {
       };
   Color get color => switch (this) {
         Section.inicio => CF.lap,
+        Section.sala => CF.amber,
         Section.agenda => CF.blue,
         Section.cobrancas => CF.green,
         Section.clientes => CF.violet,
@@ -415,6 +420,7 @@ extension SectionDetails on Section {
       };
   IconData get icon => switch (this) {
         Section.inicio => Icons.home_rounded,
+        Section.sala => Icons.support_agent_rounded,
         Section.agenda => Icons.calendar_month_rounded,
         Section.cobrancas => Icons.receipt_long_rounded,
         Section.clientes => Icons.groups_rounded,
@@ -660,6 +666,7 @@ class _CoachFlowShellState extends State<CoachFlowShell> {
               child: Text('Mais', style: CF.body(22, weight: FontWeight.w700)),
             ),
             for (final (section, detail) in <(Section, String)>[
+              (Section.sala, 'Seu assistente virtual e as tarefas do dia'),
               if (!AppConfig.agendaOnly) (Section.financeiro, 'Previsão do mês, entradas e despesas'),
               if (!AppConfig.agendaOnly) (Section.relatorios, 'Meta do ano, relatório do mês e ano mês a mês'),
               (Section.regras, 'Faltas, feriados, remarcações e profissão'),
@@ -692,6 +699,12 @@ class _CoachFlowShellState extends State<CoachFlowShell> {
           onClients: () => go(Section.clientes),
           onFinance: () => go(Section.financeiro),
           onReports: () => go(Section.relatorios),
+          onSala: () => go(Section.sala),
+        );
+      case Section.sala:
+        return SalaScreen(
+          onFinance: () => go(Section.financeiro),
+          onAgenda: () => go(Section.agenda),
         );
       case Section.agenda:
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -827,7 +840,7 @@ class _CoachFlowShellState extends State<CoachFlowShell> {
                       desktop ? 20 : 14,
                       desktop ? 24 : (narrowPhone ? 12 : 16),
                       // Espaço para o "+" da Agenda não cobrir o último item.
-                      selected == Section.agenda ? 88 : (desktop ? 20 : 14),
+                      selected == Section.agenda ? 88 : (selected == Section.inicio ? 150 : (desktop ? 20 : 14)),
                     ),
                     children: [
                       if (widget.demo) _DemoBanner(onLogin: widget.onLogin),
@@ -847,6 +860,15 @@ class _CoachFlowShellState extends State<CoachFlowShell> {
                     right: 16,
                     bottom: 16,
                     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      // No Início: o assistente virtual escolhido, com o balão do dia.
+                      if (selected == Section.inicio)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: FloatingAssistant(
+                            onOpen: () => go(Section.sala),
+                            onFinance: () => go(Section.financeiro),
+                          ),
+                        ),
                       ValueListenableBuilder<bool>(
                         valueListenable: showTop,
                         builder: (context, show, _) => AnimatedScale(

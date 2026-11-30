@@ -12,6 +12,7 @@ import '../billing/billing_store.dart';
 import '../billing/checkout.dart';
 import '../data/export.dart';
 import '../data/morning_brief.dart';
+import '../secretary/assistant.dart';
 import '../ui/cf_theme.dart';
 import '../booking.dart';
 import '../fiscal/fiscal_demo.dart';
@@ -238,6 +239,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onTap: () => openConfirmTemplate(context),
         ),
       ),
+      const SizedBox(height: 14),
+      const _AssistantPanel(),
       // Agenda Grátis não recebe e-mails (resumo da manhã só para quem tem plano).
       if (cloud && !store.isFree) ...[
         const SizedBox(height: 14),
@@ -551,4 +554,75 @@ class _MorningBriefPanelState extends State<_MorningBriefPanel> {
           ]),
         ),
       );
+}
+
+
+/// Meu assistente virtual: Léa ou Léo e o jeito de cada um falar com você.
+class _AssistantPanel extends StatelessWidget {
+  const _AssistantPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    final prefs = AssistantPrefs.instance;
+    final store = BillingStore.instance;
+    final money = !store.isFree && !AppConfig.agendaOnly;
+    return AnimatedBuilder(
+      animation: prefs,
+      builder: (context, _) {
+        Widget sw(String title, String sub, bool v, void Function(bool) set) => SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: v,
+              onChanged: set,
+              title: Text(title, style: CF.body(16, weight: FontWeight.w700)),
+              subtitle: Text(sub, style: CF.body(14, color: CF.muted)),
+            );
+        return Panel(
+          icon: Icons.support_agent_rounded,
+          color: CF.blue,
+          title: 'Meu assistente virtual',
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Wrap(spacing: 12, runSpacing: 12, children: [
+              for (final w in AssistantWho.values)
+                ChoiceChip(
+                  avatar: CircleAvatar(backgroundImage: AssetImage(assistantAsset(w, AssistantPose.recepcao))),
+                  label: Text('${w.name} · ${w.role.split(' ').skip(1).join(' ')}'),
+                  selected: prefs.who == w,
+                  onSelected: (_) => prefs.choose(w),
+                ),
+            ]),
+            const SizedBox(height: 6),
+            sw('Mostrar o assistente', 'No canto do Início, com o balão do dia.', prefs.enabled, (v) => prefs.update(enabled: v)),
+            sw('Animações', 'Movimentos curtos ao aparecer.', prefs.animations, (v) => prefs.update(animations: v)),
+            sw('Mensagens motivacionais', 'Saudações e parabéns quando está tudo em dia.', prefs.motivational,
+                (v) => prefs.update(motivational: v)),
+            if (money)
+              sw('Alertas financeiros', 'Cobranças em atraso, vencimentos e contas a pagar.', prefs.financeAlerts,
+                  (v) => prefs.update(financeAlerts: v)),
+            sw('Lembretes de agenda', 'Atendimentos que passaram sem marcar.', prefs.agendaReminders,
+                (v) => prefs.update(agendaReminders: v)),
+            Row(children: [
+              Expanded(child: Text('Com que frequência ele fala', style: CF.body(15, weight: FontWeight.w600))),
+              DropdownButton<String>(
+                value: prefs.frequency,
+                onChanged: (v) => v == null ? null : prefs.update(frequency: v),
+                items: const [
+                  DropdownMenuItem(value: 'sempre', child: Text('Sempre')),
+                  DropdownMenuItem(value: 'normal', child: Text('Quando há novidade')),
+                  DropdownMenuItem(value: 'pouco', child: Text('Só no urgente')),
+                ],
+              ),
+            ]),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => prefs.setMinimized(!prefs.minimized),
+                icon: Icon(prefs.minimized ? Icons.open_in_full_rounded : Icons.close_fullscreen_rounded, size: 18),
+                label: Text(prefs.minimized ? 'Mostrar o balão de novo' : 'Minimizar o assistente'),
+              ),
+            ),
+          ]),
+        );
+      },
+    );
+  }
 }
