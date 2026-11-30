@@ -29,6 +29,7 @@ import 'screens/reports_screen.dart';
 import 'screens/settings_screen.dart';
 import 'ui/cf_theme.dart';
 import 'data/morning_brief.dart';
+import 'data/whatsapp_auto.dart';
 import 'data/usage.dart';
 import 'ui/confirmations.dart';
 import 'ui/start_guide.dart';
@@ -190,6 +191,7 @@ class _CoachFlowEntryState extends State<CoachFlowEntry> {
     Snapshots.instance.clear();
     Confirmations.instance.clear();
     MorningBrief.instance.clear();
+    WhatsAppAuto.instance.clear();
     AssistantPrefs.instance.clear();
     Usage.clear();
     StartGuide.instance.clear();

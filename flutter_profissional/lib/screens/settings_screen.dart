@@ -10,6 +10,7 @@ import '../billing/billing_store.dart';
 import '../billing/checkout.dart';
 import '../data/export.dart';
 import '../data/morning_brief.dart';
+import '../data/whatsapp_auto.dart';
 import '../secretary/assistant.dart';
 import '../ui/cf_theme.dart';
 import '../booking.dart';
@@ -17,6 +18,7 @@ import '../fiscal/fiscal_demo.dart';
 import '../calendar_feed.dart';
 import '../ui/confirmations.dart';
 import '../ui/start_guide.dart';
+import '../ui/whatsapp_panel.dart';
 import '../ui/widgets.dart';
 
 /// Configurações: chave Pix, conta e sincronização de agenda.
@@ -244,6 +246,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 14),
         const _MorningBriefPanel(),
       ],
+      // Mensagens automáticas no WhatsApp (em teste: só contas autorizadas veem).
+      if (cloud && !store.isFree)
+        AnimatedBuilder(
+          animation: WhatsAppAuto.instance,
+          builder: (_, __) => WhatsAppAuto.instance.allowed && WhatsAppAuto.instance.loaded
+              ? const Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [SizedBox(height: 14), WhatsAppAutoPanel()])
+              : const SizedBox.shrink(),
+        ),
       ValueListenableBuilder<bool>(
         valueListenable: fiscalBetaAllowed,
         builder: (_, __, ___) => fiscalDemoEnabled
