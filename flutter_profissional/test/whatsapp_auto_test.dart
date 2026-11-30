@@ -32,6 +32,9 @@ void main() {
       expect(s.keys, containsAll(['c', 'n', 'p', 'd', 't']));
     }
     for (final c in charges.cast<Map>()) {
+      expect((c['sum'] as String).isNotEmpty, isTrue, reason: 'leva o resumo do mês, como a cobrança do app');
+      expect((c['sum'] as String).contains('\n'), isFalse, reason: 'a Meta não aceita quebra de linha');
+      expect(c['pay'], isA<String>());
       expect((c['v'] as num) > 0, isTrue, reason: 'só entra cobrança com valor em aberto');
       final due = DateTime.parse(c['due'] as String);
       expect(due.isAfter(DateTime(today.year, today.month, today.day - 21)), isTrue);

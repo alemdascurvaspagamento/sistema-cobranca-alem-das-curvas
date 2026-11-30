@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../billing/billing_engine.dart';
 import '../billing/billing_store.dart';
+import '../pay_link.dart';
 
 /// Mensagens automáticas pelo WhatsApp oficial do Léguno.
 ///
@@ -137,11 +138,40 @@ class WhatsAppAuto extends ChangeNotifier {
     }
 
     final charges = <Map<String, Object?>>[];
-    final seen = <String>{};
+    for (final c in _openCharges()) {
+      charges.add({
+        'k': c.key,
+        'c': c.clientId,
+        'n': c.name,
+        'p': c.phone,
+        'v': _r(c.amount),
+        'ref': monthNames[c.month.month - 1],
+        'm': '${c.month.year}-${c.month.month.toString().padLeft(2, '0')}',
+        'due': _d(c.due),
+        'sum': c.summary,
+        'pay': c.payText,
+        if (_links['${c.key}|${c.month}|${_r(c.amount)}'] case final l?) 'link': l,
+      });
+    }
+
+    final pro = store.businessName.trim().isNotEmpty ? store.businessName.trim() : store.pixName.trim();
+    return {'v': 1, 'gen': DateTime.now().toUtc().toIso8601String(), 'pro': pro, 'sessions': sessions, 'charges': charges};
+  }
+
+  /// Códigos das páginas de pagamento já criadas (cliente|mês|valor → código).
+  final Map<String, String> _links = {};
+
+  /// Cobranças em aberto com vencimento entre 20 dias atrás e 10 dias à frente.
+  /// O resumo é o mesmo da mensagem "Cobrar" do app (uma linha por pessoa).
+  List<_OpenCharge> _openCharges() {
+    final store = BillingStore.instance;
+    final today = store.today;
     final from = DateTime(today.year, today.month, today.day - 20);
     final to = DateTime(today.year, today.month, today.day + 10);
+    final t = store.terms;
+    final out = <_OpenCharge>[];
+    final seen = <String>{};
     for (final m in [DateTime(today.year, today.month - 1), DateTime(today.year, today.month)]) {
-      final ref = monthNames[m.month - 1];
       for (final p in store.activePlans) {
         final g = store.groupFor(p);
         final key = g == null ? p.id : (g.head?.id ?? 'r:${g.payerPhone}');
@@ -150,20 +180,54 @@ class WhatsAppAuto extends ChangeNotifier {
         if (amount <= 0) continue;
         final due = g == null ? store.dueDate(p, month: m) : store.groupDue(g, month: m);
         if (due.isBefore(from) || due.isAfter(to)) continue;
-        charges.add({
-          'k': key,
-          'c': g?.head?.id ?? p.id,
-          'n': g?.payerName ?? p.name,
-          'p': g?.payerPhone ?? p.phone,
-          'v': _r(amount),
-          'ref': '$ref de ${m.year}',
-          'due': _d(due),
-        });
+        final received = g == null ? store.received(p.id, month: m) : store.groupReceived(g, month: m);
+        final String summary;
+        if (g == null) {
+          summary = billSummary(store.bill(p, month: m), t);
+        } else {
+          summary = [
+            for (final x in g.members)
+              if (store.bill(x, month: m).total > 0)
+                '${x.name.split(' ').first}: ${billSummary(store.bill(x, month: m), t)}',
+          ].join(' · ');
+        }
+        final first = g?.members.first ?? p;
+        out.add(_OpenCharge(
+          key: key,
+          clientId: g?.head?.id ?? p.id,
+          name: g?.payerName ?? p.name,
+          phone: g?.payerPhone ?? p.phone,
+          month: m,
+          amount: amount,
+          due: due,
+          summary: summary,
+          payText: received > 0 ? '${money(amount)} (já recebido ${money(received)})' : money(amount),
+          payerFirst: g?.payerFirst ?? p.name.split(' ').first,
+          pixKey: store.pixFor(first).key,
+          pixCode: g != null ? store.groupPixCode(g, month: m) : store.pixCodeFor(p, month: m),
+        ));
       }
     }
+    return out;
+  }
 
-    final pro = store.businessName.trim().isNotEmpty ? store.businessName.trim() : store.pixName.trim();
-    return {'v': 1, 'gen': DateTime.now().toUtc().toIso8601String(), 'pro': pro, 'sessions': sessions, 'charges': charges};
+  /// Cria (ou reaproveita) a página de pagamento de cada cobrança que pode sair.
+  Future<void> _ensureLinks() async {
+    for (final c in _openCharges()) {
+      final id = '${c.key}|${c.month}|${_r(c.amount)}';
+      if (_links.containsKey(id) || c.pixKey.isEmpty) continue;
+      final url = await PayLinks.linkFor(
+        clientId: c.clientId,
+        payerFirst: c.payerFirst,
+        amount: c.amount,
+        due: c.due,
+        pixKey: c.pixKey,
+        pixCode: c.pixCode,
+        month: c.month,
+      );
+      final token = url == null ? null : Uri.tryParse(url)?.queryParameters['pagar'];
+      if (token != null && token.isNotEmpty) _links[id] = token;
+    }
   }
 
   Map<String, Object?> _choices() => {
@@ -185,6 +249,7 @@ class WhatsAppAuto extends ChangeNotifier {
     final uid = _uid;
     if (db == null || uid == null || !allowed) return false;
     try {
+      if (enabled && (chargeBeforeOn || chargeDueOn || chargeLateOn)) await _ensureLinks();
       await db.from('cf_whatsapp_settings').upsert({
         'owner_id': uid,
         if (includeChoices) ..._choices(),
@@ -300,4 +365,24 @@ class WaReply {
         date: DateTime.tryParse('${j['ref_date'] ?? ''}'),
         confirmed: j['reply'] == 'confirmo',
       );
+}
+
+class _OpenCharge {
+  _OpenCharge({
+    required this.key,
+    required this.clientId,
+    required this.name,
+    required this.phone,
+    required this.month,
+    required this.amount,
+    required this.due,
+    required this.summary,
+    required this.payText,
+    required this.payerFirst,
+    required this.pixKey,
+    required this.pixCode,
+  });
+  final String key, clientId, name, phone, summary, payText, payerFirst, pixKey, pixCode;
+  final DateTime month, due;
+  final double amount;
 }

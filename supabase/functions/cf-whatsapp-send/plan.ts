@@ -1,7 +1,14 @@
 // Decide o que mandar, sem tocar em rede nem banco (dá para testar isolado).
 
 export type Session = { c: string; n: string; p: string; d: string; t: string };
-export type Charge = { k: string; c: string; n: string; p: string; v: number; ref: string; due: string };
+// Cobrança: mesmo conteúdo da mensagem "Cobrar" do app.
+// ref = mês ("dezembro"); sum = resumo de uma linha ("12 aulas × R$ 50,00");
+// pay = valor a pagar já escrito ("R$ 400,00 (já recebido R$ 200,00)");
+// link = código da página de pagamento (Pix copia e cola e QR Code).
+export type Charge = {
+  k: string; c: string; n: string; p: string; v: number; ref: string; due: string; m?: string;
+  sum?: string; pay?: string; link?: string;
+};
 export type Payload = { v: number; gen: string; pro: string; sessions?: Session[]; charges?: Charge[] };
 
 export type Settings = {
@@ -30,13 +37,14 @@ export type Outgoing = {
   template: string;
   params: string[];
   buttons: boolean; // confirmação leva os botões Confirmo / Preciso remarcar
+  link?: string;    // cobrança leva o botão "Pagar com Pix"
 };
 
 export const TEMPLATES: Record<Kind, string> = {
   confirmacao: 'leguno_confirmacao_aula',
-  cobranca_antes: 'leguno_lembrete_pagamento',
-  cobranca_dia: 'leguno_lembrete_pagamento',
-  cobranca_atraso: 'leguno_pagamento_em_aberto',
+  cobranca_antes: 'leguno_cobranca',
+  cobranca_dia: 'leguno_cobranca',
+  cobranca_atraso: 'leguno_cobranca',
 };
 
 const WEEK = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
@@ -75,6 +83,11 @@ export function normalizePhone(raw: string | null | undefined): string | null {
 export function samePhone(a: string, b: string): boolean {
   const k = (x: string) => (x.startsWith('55') && x.length >= 12 ? x.slice(2, 4) + x.slice(-8) : x);
   return a === b || k(a) === k(b);
+}
+
+/** A Meta não aceita quebra de linha nem muitos espaços dentro das partes variáveis. */
+export function oneLine(x: string | undefined): string {
+  return (x ?? '').replace(/[\r\n\t]+/g, ' · ').replace(/ {2,}/g, ' ').trim().slice(0, 300);
 }
 
 function firstName(n: string): string {
@@ -129,19 +142,24 @@ export function plan(s: Settings, today: string, hour: number, ignoreHour = fals
       else if (s.charge_due_on && c.due === today) kind = 'cobranca_dia';
       else if (s.charge_late_on && c.due === addDays(today, -s.charge_late_days)) kind = 'cobranca_atraso';
       if (!kind) continue;
+      // Sem página de pagamento (sem chave Pix) não manda: a mensagem depende do botão.
+      if (!c.link) continue;
       const phone = normalizePhone(c.p);
-      const when = kind === 'cobranca_dia' ? `hoje, ${ddmm(c.due)}` : `em ${ddmm(c.due)}`;
+      const intro = kind === 'cobranca_dia'
+        ? 'Seu pagamento vence hoje.'
+        : kind === 'cobranca_atraso'
+          ? `Seu pagamento está em aberto desde ${ddmm(c.due)}.`
+          : s.charge_before_days === 1 ? 'Seu pagamento vence amanhã.' : `Seu pagamento vence em ${s.charge_before_days} dias.`;
       out.push({
         kind,
-        refKey: `${c.k}|${c.ref}`,
+        refKey: `${c.k}|${c.m ?? c.ref}`,
         refDate: c.due,
         clientId: c.c,
         clientName: c.n,
         phone: phone ?? '',
         template: TEMPLATES[kind],
-        params: kind === 'cobranca_atraso'
-          ? [firstName(c.n), pro, money(c.v), c.ref, ddmm(c.due)]
-          : [firstName(c.n), pro, money(c.v), c.ref, when],
+        params: [firstName(c.n), intro, c.ref, pro, oneLine(c.sum) || money(c.v), oneLine(c.pay) || money(c.v), ddmm(c.due)],
+        link: c.link,
         buttons: false,
       });
     }

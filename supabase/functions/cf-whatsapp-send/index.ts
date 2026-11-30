@@ -61,7 +61,7 @@ async function betaTesters(): Promise<Set<string>> {
 const allowed = (phone: string) => LIVE || TEST_TO.some((t) => samePhone(t, phone));
 
 /** Manda um modelo aprovado. Devolve o id da mensagem na Meta ou o erro. */
-async function sendTemplate(o: Pick<Outgoing, 'phone' | 'template' | 'params' | 'buttons'>) {
+async function sendTemplate(o: Pick<Outgoing, 'phone' | 'template' | 'params' | 'buttons' | 'link'>) {
   const components: unknown[] = [
     { type: 'body', parameters: o.params.map((text) => ({ type: 'text', text })) },
   ];
@@ -70,6 +70,10 @@ async function sendTemplate(o: Pick<Outgoing, 'phone' | 'template' | 'params' | 
       { type: 'button', sub_type: 'quick_reply', index: '0', parameters: [{ type: 'payload', payload: 'confirmo' }] },
       { type: 'button', sub_type: 'quick_reply', index: '1', parameters: [{ type: 'payload', payload: 'remarcar' }] },
     );
+  }
+  if (o.link) {
+    // Botão "Pagar com Pix": o endereço fixo está no modelo, aqui vai só o código da página.
+    components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: o.link }] });
   }
   const r = await fetch(`${GRAPH}/${WA_PHONE_ID}/messages`, {
     method: 'POST',

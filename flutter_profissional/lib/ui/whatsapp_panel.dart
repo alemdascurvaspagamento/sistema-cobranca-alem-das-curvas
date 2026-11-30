@@ -174,7 +174,7 @@ class _WhatsAppAutoPanelState extends State<WhatsAppAutoPanel> {
                     _hour(wa.confirmHour, 12, 21, (h) => _set((w) => w.confirmHour = h)),
                   ]),
                 const Divider(),
-                _switch('Lembrar antes do vencimento', 'Um aviso educado de que o pagamento está chegando.',
+                _switch('Lembrar antes do vencimento', 'Leva o resumo do mês e o botão "Pagar com Pix", como a cobrança do app.',
                     wa.chargeBeforeOn, (v) => _set((w) => w.chargeBeforeOn = v)),
                 if (wa.chargeBeforeOn)
                   Row(children: [
@@ -189,6 +189,15 @@ class _WhatsAppAutoPanelState extends State<WhatsAppAutoPanel> {
                     Expanded(child: Text('Quando', style: CF.body(14))),
                     _days(wa.chargeLateDays, const [1, 3, 5, 7], (d) => _set((w) => w.chargeLateDays = d), 'depois'),
                   ]),
+                if ((wa.chargeBeforeOn || wa.chargeDueOn || wa.chargeLateOn) && BillingStore.instance.pixKey.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      'Cadastre sua chave Pix para os lembretes de pagamento saírem: '
+                      'eles levam o botão "Pagar com Pix", igual à cobrança do app.',
+                      style: CF.body(13, color: CF.amber, weight: FontWeight.w600),
+                    ),
+                  ),
                 if (wa.chargeBeforeOn || wa.chargeDueOn || wa.chargeLateOn)
                   Row(children: [
                     Expanded(child: Text('Horário dos lembretes de pagamento', style: CF.body(14))),
