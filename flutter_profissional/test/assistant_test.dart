@@ -31,6 +31,8 @@ void main() {
       expect(find.text('Quem será seu assistente virtual?'), findsOneWidget);
       expect(find.text('Escolher Léa'), findsOneWidget);
       expect(find.text('Escolher mais tarde'), findsOneWidget);
+      await tester.ensureVisible(find.text('Escolher Léo'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Escolher Léo'));
       await tester.pumpAndSettle();
       expect(AssistantPrefs.instance.who, AssistantWho.leo);
