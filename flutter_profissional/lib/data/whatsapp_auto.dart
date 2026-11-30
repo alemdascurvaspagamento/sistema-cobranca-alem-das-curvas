@@ -223,7 +223,7 @@ class WhatsAppAuto extends ChangeNotifier {
         due: c.due,
         pixKey: c.pixKey,
         pixCode: c.pixCode,
-        month: c.month,
+        forMonth: c.month,
       );
       final token = url == null ? null : Uri.tryParse(url)?.queryParameters['pagar'];
       if (token != null && token.isNotEmpty) _links[id] = token;

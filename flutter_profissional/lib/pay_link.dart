@@ -26,11 +26,11 @@ class PayLinks {
     required DateTime due,
     required String pixKey,
     required String pixCode,
-    DateTime? month,
+    DateTime? forMonth,
   }) async {
     final store = BillingStore.instance;
     if (!store.isCloud || pixKey.isEmpty || amount <= 0) return null;
-    final m = month ?? store.selectedMonth;
+    final m = forMonth ?? store.selectedMonth;
     final month = DateTime(m.year, m.month);
     final value = double.parse(amount.toStringAsFixed(2));
     try {
