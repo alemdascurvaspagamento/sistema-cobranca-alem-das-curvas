@@ -41,3 +41,4 @@ build 2026-11-24T09:05:25Z Caminho 1 da Apple: iPhone/iPad só com a agenda; Age
 build 2026-11-28T14:51:20Z 1.0.2: assinaturas pela Apple no iPhone (Plano C), Confirmar todos
 1.0.2: 'Aguarde…' só no plano tocado (28/11)
 1.0.3: Léa e Léo + assinaturas pela Apple (30/11)
+1.0.3: correção do nome do assistente em Minhas missões (30/11)
