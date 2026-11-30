@@ -7,6 +7,7 @@ import '../billing/billing_screen.dart';
 import '../billing/billing_store.dart';
 import '../billing/pro_gate.dart';
 import '../config.dart';
+import '../secretary/sala_screen.dart';
 import '../ui/cf_theme.dart';
 import '../ui/confirmations.dart';
 import '../ui/motion.dart';
@@ -23,9 +24,10 @@ class HomeScreen extends StatelessWidget {
     required this.onClients,
     this.onFinance,
     this.onReports,
+    this.onSala,
   });
   final VoidCallback onAgenda, onBilling, onClients;
-  final VoidCallback? onFinance, onReports;
+  final VoidCallback? onFinance, onReports, onSala;
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +38,7 @@ class HomeScreen extends StatelessWidget {
         final now = DateTime.now();
         final today = store.sessionsOn(now);
         final summary = _DaySummary(today: today, onAgenda: onAgenda);
-        final todo = _Secretary(onBilling: onBilling, onFinance: onFinance);
+        final todo = LeaCard(onOpen: onSala ?? () {}, onFinance: onFinance);
         // À noite (a partir das 18h) já dá para confirmar os atendimentos de amanhã.
         final tomorrowDay = DateTime(now.year, now.month, now.day + 1);
         final tomorrow = now.hour >= 18 ? store.sessionsOn(tomorrowDay) : const <(StudentPlan, LessonLine)>[];
@@ -46,7 +48,9 @@ class HomeScreen extends StatelessWidget {
         final late = free ? null : store.overdueByMonth();
         final overdue = (late == null || late.isEmpty) ? null : _OverdueCard(items: late, onBilling: onBilling);
         // Agenda Grátis: sem cobrança nem financeiro no Início; no lugar, o convite.
-        final Widget todoBox = free ? const FreeInviteCard() : todo;
+        final Widget todoBox = free
+            ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [todo, const SizedBox(height: 14), const FreeInviteCard()])
+            : todo;
         final Widget monthBox = free ? const SizedBox.shrink() : month;
         return LayoutBuilder(builder: (context, box) {
           final wide = box.maxWidth >= 980;
@@ -168,188 +172,6 @@ class _DaySummary extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Itens que pedem ação, com o botão certo em cada um.
-class _Secretary extends StatefulWidget {
-  const _Secretary({required this.onBilling, this.onFinance});
-  final VoidCallback onBilling;
-  final VoidCallback? onFinance;
-
-  @override
-  State<_Secretary> createState() => _SecretaryState();
-}
-
-class _SecretaryState extends State<_Secretary> {
-  bool showAll = false;
-  static const _limit = 5;
-
-  VoidCallback get onBilling => widget.onBilling;
-  VoidCallback? get onFinance => widget.onFinance;
-
-  @override
-  Widget build(BuildContext context) {
-    final store = BillingStore.instance;
-    final t = store.terms;
-    final today = store.today;
-    final current = DateTime(today.year, today.month);
-    final nowMin = DateTime.now().hour * 60 + DateTime.now().minute;
-    // Cada item leva uma prioridade: 0 é o mais urgente.
-    final entries = <(int, Widget)>[];
-    void add(int priority, Widget w) => entries.add((priority, w));
-
-    // Atendimentos de hoje que já passaram e não foram confirmados.
-    for (final (p, line) in store.sessionsOn(today)) {
-      final pending = line.record == null || (line.isExtra && line.record?.status == LessonStatus.scheduled);
-      if (line.outcome == LessonOutcome.charged && pending && line.time.isNotEmpty && _minutes(line.time) < nowMin) {
-        add(1, _TodoItem(
-          icon: Icons.fact_check_rounded,
-          color: CF.blue,
-          title: 'Confirme ${t.theSession} das ${line.time}',
-          detail: '${p.name} veio? Marque como ${t.g('realizada', 'realizado')} ou registre a falta.',
-          actionLabel: t.g('Realizada', 'Realizado'),
-          onAction: () => store.saveLesson(p.id, line.date, LessonRecord(status: LessonStatus.completed, extra: line.isExtra, time: line.record?.time)),
-          onTap: () => openLessonEditor(context, p, line),
-        ));
-      }
-    }
-
-    for (final p in store.activePlans) {
-      final st = store.status(p, month: current);
-      final left = store.remaining(p, month: current);
-      if (st == BillStatus.overdue) {
-        add(0, _TodoItem(
-          icon: Icons.error_rounded,
-          color: CF.red,
-          title: '${p.name} está com pagamento atrasado',
-          detail: 'Falta ${money(left)}. Venceu em ${ddmm(store.dueDate(p, month: current))}.',
-          actionLabel: 'Cobrar',
-          onAction: () => openWhatsAppBilling(context, p),
-          onTap: () => openBillDetail(context, p),
-        ));
-      } else if ((st == BillStatus.pending || st == BillStatus.partial)) {
-        final days = store.dueDate(p, month: current).difference(today).inDays;
-        if (days >= 0 && days <= 3) {
-          add(2, _TodoItem(
-            icon: Icons.schedule_rounded,
-            color: CF.amber,
-            title: days == 0 ? 'Vence hoje: ${p.name}' : '${p.name} vence em $days dia${days == 1 ? '' : 's'}',
-            detail: '${money(left)} a receber. Um lembrete gentil ajuda.',
-            actionLabel: 'Lembrar',
-            onAction: () => openWhatsAppBilling(context, p),
-            onTap: () => openBillDetail(context, p),
-          ));
-        }
-      }
-      if (p.model == BillingModel.package) {
-        final b = store.bill(p, month: current);
-        if (b.packageRemaining <= 2) {
-          add(3, _TodoItem(
-            icon: Icons.inventory_2_rounded,
-            color: CF.violet,
-            title: 'Pacote de ${p.name} está acabando',
-            detail: b.packageRemaining == 0
-                ? 'Não sobrou nenhum${t.g('a', '')} ${t.session}. O próximo pacote entra na conta.'
-                : 'Restam ${t.count(b.packageRemaining)}. Combine a renovação.',
-            onTap: () => openBillDetail(context, p),
-          ));
-        }
-      }
-    }
-
-    // Contas do profissional atrasadas ou vencendo nos próximos dias.
-    for (final e in store.billsDue()) {
-      final overdue = dateOnly(e.date).isBefore(today);
-      final isToday = dateOnly(e.date) == today;
-      add((overdue ? 0 : 2), _TodoItem(
-        icon: Icons.receipt_long_rounded,
-        color: overdue ? CF.red : CF.amber,
-        title: overdue
-            ? 'Conta atrasada: ${e.description}'
-            : (isToday ? 'Conta vence hoje: ${e.description}' : 'Conta vence em ${ddmm(e.date)}: ${e.description}'),
-        detail: '${money(e.amount)}${e.fixed ? ' · despesa fixa' : ''}. Já pagou? Dê baixa.',
-        actionLabel: 'Dar baixa',
-        onAction: () => store.payExpense(e),
-        onTap: onFinance ?? () {},
-      ));
-    }
-
-    // Mais urgente primeiro; na mesma urgência, a ordem em que apareceram.
-    final order = List<int>.generate(entries.length, (i) => i)
-      ..sort((a, b) {
-        final c = entries[a].$1.compareTo(entries[b].$1);
-        return c != 0 ? c : a.compareTo(b);
-      });
-    final items = [for (final i in order) entries[i].$2];
-    final shown = showAll || items.length <= _limit ? items : items.sublist(0, _limit);
-    return Panel(
-      icon: Icons.support_agent_rounded,
-      color: CF.amber,
-      title: items.length > 1 ? 'Secretária: ${items.length} itens para você' : 'Secretária: o que precisa de você',
-      ringing: items.isNotEmpty,
-      child: items.isEmpty
-          ? const EmptyNote(icon: Icons.task_alt_rounded, text: 'Tudo em dia por aqui.')
-          : Column(children: [
-              for (var i = 0; i < shown.length; i++) ...[
-                FadeInUp(delayMs: 140 * (i + 1), child: shown[i]),
-                if (i < shown.length - 1) const Divider(height: 1),
-              ],
-              if (items.length > _limit)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () => setState(() => showAll = !showAll),
-                    child: Text(showAll ? 'Mostrar só os mais urgentes' : 'Ver todos (${items.length})'),
-                  ),
-                ),
-            ]),
-    );
-  }
-}
-
-class _TodoItem extends StatelessWidget {
-  const _TodoItem({
-    required this.icon,
-    required this.color,
-    required this.title,
-    required this.detail,
-    required this.onTap,
-    this.actionLabel,
-    this.onAction,
-  });
-  final IconData icon;
-  final Color color;
-  final String title, detail;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-            IconBadge(icon, color: color, size: 38),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: CF.body(16, weight: FontWeight.w700)),
-                const SizedBox(height: 2),
-                Text(detail, style: CF.body(14, color: CF.muted)),
-              ]),
-            ),
-            if (actionLabel != null) ...[
-              const SizedBox(width: 8),
-              OutlinedButton(
-                onPressed: onAction,
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 14)),
-                child: Text(actionLabel!),
-              ),
-            ],
-          ]),
-        ),
-      );
 }
 
 class _TodayAgenda extends StatelessWidget {
