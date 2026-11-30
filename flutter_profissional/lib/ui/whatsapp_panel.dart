@@ -148,7 +148,9 @@ class _WhatsAppAutoPanelState extends State<WhatsAppAutoPanel> {
             icon: Icons.chat_rounded,
             color: CF.whatsapp,
             title: 'Mensagens automáticas no WhatsApp',
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(color: CF.violetBg, borderRadius: BorderRadius.circular(10)),
@@ -251,6 +253,7 @@ class _WhatsAppAutoPanelState extends State<WhatsAppAutoPanel> {
                   ),
               ],
             ]),
+            ),
           );
         },
       );
