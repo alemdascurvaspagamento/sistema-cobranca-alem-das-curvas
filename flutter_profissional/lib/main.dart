@@ -190,6 +190,7 @@ class _CoachFlowEntryState extends State<CoachFlowEntry> {
     Snapshots.instance.clear();
     Confirmations.instance.clear();
     MorningBrief.instance.clear();
+    AssistantPrefs.instance.clear();
     Usage.clear();
     StartGuide.instance.clear();
     if (!mounted) return;

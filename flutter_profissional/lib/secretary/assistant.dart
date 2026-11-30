@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../billing/billing_store.dart';
 import '../ui/cf_theme.dart';
@@ -34,8 +36,9 @@ enum AssistantPose {
 String assistantAsset(AssistantWho who, AssistantPose pose) =>
     'assets/assistente/${who == AssistantWho.lea ? 'lea' : 'leo'}_${pose.name}.png';
 
-/// Preferências do assistente. No protótipo ficam só enquanto o app está aberto;
-/// na fase de integração passam a ser gravadas na conta (sincronizadas entre aparelhos).
+/// Preferências do assistente, gravadas na conta (tabela `cf_assistant_prefs`),
+/// para valerem em todos os aparelhos. Sem internet ou sem conta (demonstração),
+/// tudo continua funcionando só na memória.
 class AssistantPrefs extends ChangeNotifier {
   AssistantPrefs._();
   static final AssistantPrefs instance = AssistantPrefs._();
@@ -43,7 +46,22 @@ class AssistantPrefs extends ChangeNotifier {
   AssistantWho? _who;
   bool _later = false;
   bool _minimized = false;
-  bool _welcomeShown = false;
+  bool _askedThisSession = false;
+  bool loaded = false;
+
+  bool enabled = true;
+  bool animations = true;
+  bool motivational = true;
+  bool financeAlerts = true;
+  bool agendaReminders = true;
+
+  /// 'sempre', 'normal' ou 'pouco'.
+  String frequency = 'normal';
+  String? lastMessageKey;
+
+  /// Mensagens já mostradas nesta abertura do app (continuam visíveis até fechar).
+  final Set<String> _shownNow = {};
+  bool shownNow(String key) => _shownNow.contains(key);
 
   AssistantWho? get who => _who;
 
@@ -52,25 +70,133 @@ class AssistantPrefs extends ChangeNotifier {
   bool get askedLater => _later;
   bool get minimized => _minimized;
 
-  bool get shouldAsk => _who == null && !_later && !_welcomeShown;
+  /// Pergunta só uma vez: quem já escolheu ou pediu "mais tarde" não vê de novo.
+  bool get shouldAsk => _who == null && !_later && !_askedThisSession;
+
+  SupabaseClient? get _db {
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String? get _uid => _db?.auth.currentUser?.id;
+
+  Future<void> load() async {
+    final db = _db;
+    final uid = _uid;
+    if (db == null || uid == null) return;
+    try {
+      final rows = await db.from('cf_assistant_prefs').select().eq('owner_id', uid);
+      if (rows.isNotEmpty) {
+        final r = rows.first;
+        final a = r['assistant'] as String?;
+        _who = a == 'leo' ? AssistantWho.leo : (a == 'lea' ? AssistantWho.lea : null);
+        _later = r['chose_later'] as bool? ?? false;
+        enabled = r['enabled'] as bool? ?? true;
+        animations = r['animations'] as bool? ?? true;
+        motivational = r['motivational'] as bool? ?? true;
+        financeAlerts = r['finance_alerts'] as bool? ?? true;
+        agendaReminders = r['agenda_reminders'] as bool? ?? true;
+        frequency = r['frequency'] as String? ?? 'normal';
+        _minimized = r['minimized'] as bool? ?? false;
+        lastMessageKey = r['last_message_key'] as String?;
+      }
+      loaded = true;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Léguno: preferências do assistente indisponíveis ($e)');
+    }
+  }
+
+  void clear() {
+    _who = null;
+    _later = false;
+    _minimized = false;
+    _askedThisSession = false;
+    loaded = false;
+    enabled = animations = motivational = financeAlerts = agendaReminders = true;
+    frequency = 'normal';
+    lastMessageKey = null;
+    _shownNow.clear();
+    notifyListeners();
+  }
+
+  Future<void> _save([Map<String, Object?> extra = const {}]) async {
+    final db = _db;
+    final uid = _uid;
+    if (db == null || uid == null) return;
+    try {
+      await db.from('cf_assistant_prefs').upsert({
+        'owner_id': uid,
+        'assistant': _who == null ? null : (_who == AssistantWho.lea ? 'lea' : 'leo'),
+        'chose_later': _later,
+        'enabled': enabled,
+        'animations': animations,
+        'motivational': motivational,
+        'finance_alerts': financeAlerts,
+        'agenda_reminders': agendaReminders,
+        'frequency': frequency,
+        'minimized': _minimized,
+        ...extra,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'owner_id');
+    } catch (e) {
+      debugPrint('Léguno: não foi possível guardar as preferências do assistente ($e)');
+    }
+  }
+
+  void markAsked() => _askedThisSession = true;
 
   void choose(AssistantWho w) {
     _who = w;
-    _welcomeShown = true;
+    _askedThisSession = true;
+    enabled = true;
     notifyListeners();
+    unawaited(_save());
   }
 
   void chooseLater() {
     _later = true;
-    _welcomeShown = true;
+    _askedThisSession = true;
     notifyListeners();
+    unawaited(_save());
   }
 
   void setMinimized(bool v) {
     if (v == _minimized) return;
     _minimized = v;
     notifyListeners();
+    unawaited(_save());
   }
+
+  void update({bool? enabled, bool? animations, bool? motivational, bool? financeAlerts, bool? agendaReminders, String? frequency}) {
+    if (enabled != null) this.enabled = enabled;
+    if (animations != null) this.animations = animations;
+    if (motivational != null) this.motivational = motivational;
+    if (financeAlerts != null) this.financeAlerts = financeAlerts;
+    if (agendaReminders != null) this.agendaReminders = agendaReminders;
+    if (frequency != null) this.frequency = frequency;
+    notifyListeners();
+    unawaited(_save());
+  }
+
+  /// Anota a última mensagem mostrada, para não repetir a mesma saudação o dia todo.
+  void rememberMessage(String key) {
+    _shownNow.add(key);
+    if (key == lastMessageKey) return;
+    lastMessageKey = key;
+    unawaited(_save({'last_message_key': key, 'last_message_at': DateTime.now().toUtc().toIso8601String()}));
+  }
+
+  /// As missões que o assistente comenta, conforme os alertas ligados.
+  List<Mission> filter(List<Mission> all) => [
+        for (final m in all)
+          if ((financeAlerts || (m.group != MissionGroup.dinheiro && m.group != MissionGroup.contas)) &&
+              (agendaReminders || m.group != MissionGroup.agenda))
+            m,
+      ];
 }
 
 /// O que o assistente diz agora, montado com os dados reais do dia.
@@ -121,7 +247,7 @@ class _AssistantAvatarState extends State<AssistantAvatar> with SingleTickerProv
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    if (widget.animate && !reduceMotion(context)) {
+    if (widget.animate && AssistantPrefs.instance.animations && !reduceMotion(context)) {
       _c.forward();
     } else {
       _c.value = 1;
@@ -131,7 +257,7 @@ class _AssistantAvatarState extends State<AssistantAvatar> with SingleTickerProv
   @override
   void didUpdateWidget(AssistantAvatar old) {
     super.didUpdateWidget(old);
-    if ((old.pose != widget.pose || old.who != widget.who) && widget.animate && !reduceMotion(context)) {
+    if ((old.pose != widget.pose || old.who != widget.who) && widget.animate && AssistantPrefs.instance.animations && !reduceMotion(context)) {
       _c.forward(from: 0);
     }
   }
@@ -336,7 +462,11 @@ class _FloatingAssistantState extends State<FloatingAssistant> {
     super.initState();
     // Primeiro acesso: pergunta quem será o assistente.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && AssistantPrefs.instance.shouldAsk) openAssistantChoice(context);
+      final prefs = AssistantPrefs.instance;
+      if (mounted && prefs.shouldAsk) {
+        prefs.markAsked();
+        openAssistantChoice(context);
+      }
     });
   }
 
@@ -347,12 +477,26 @@ class _FloatingAssistantState extends State<FloatingAssistant> {
       animation: Listenable.merge([AssistantPrefs.instance, SecretaryDay.instance, store]),
       builder: (context, _) {
         final prefs = AssistantPrefs.instance;
-        final missions = todaysMissions(context, onFinance: widget.onFinance);
+        if (!prefs.enabled) return const SizedBox.shrink();
+        final missions = prefs.filter(todaysMissions(context, onFinance: widget.onFinance));
         final (pose, words) = assistantMood(missions);
         final who = prefs.shown;
         final count = missions.length;
+        final urgent = missions.any((m) => m.urgent);
+        // Frequência: "sempre" mostra o balão; "normal" só com novidade; "pouco" só com urgência.
+        final key = '${DateTime.now().day}:$words';
+        final news = missions.isNotEmpty || (prefs.motivational && (prefs.lastMessageKey != key || prefs.shownNow(key)));
+        final talk = !prefs.minimized &&
+            switch (prefs.frequency) {
+              'sempre' => true,
+              'pouco' => urgent,
+              _ => news,
+            };
+        if (talk && missions.isEmpty) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => prefs.rememberMessage(key));
+        }
         final avatar = Stack(clipBehavior: Clip.none, children: [
-          AssistantAvatar(who: who, pose: pose, size: prefs.minimized ? 52 : 72),
+          AssistantAvatar(who: who, pose: pose, size: talk ? 72 : 56),
           if (count > 0)
             Positioned(
               right: -2,
@@ -360,7 +504,7 @@ class _FloatingAssistantState extends State<FloatingAssistant> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
-                  color: missions.any((m) => m.urgent) ? CF.red : CF.blue,
+                  color: urgent ? CF.red : CF.blue,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: Colors.white, width: 2),
                 ),
@@ -370,7 +514,7 @@ class _FloatingAssistantState extends State<FloatingAssistant> {
         ]);
         final width = MediaQuery.sizeOf(context).width;
         return Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-          if (!prefs.minimized)
+          if (talk)
             ConstrainedBox(
               constraints: BoxConstraints(maxWidth: math.min(260, width - 130)),
               child: Material(
@@ -417,9 +561,9 @@ class _FloatingAssistantState extends State<FloatingAssistant> {
           const SizedBox(width: 8),
           Semantics(
             button: true,
-            label: prefs.minimized ? 'Abrir ${who.name}' : 'Minhas missões',
+            label: talk ? 'Minhas missões' : 'Abrir ${who.name}',
             child: GestureDetector(
-              onTap: prefs.minimized ? () => prefs.setMinimized(false) : widget.onOpen,
+              onTap: talk ? widget.onOpen : (prefs.minimized ? () => prefs.setMinimized(false) : widget.onOpen),
               child: avatar,
             ),
           ),
