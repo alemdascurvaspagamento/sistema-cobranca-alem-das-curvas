@@ -30,7 +30,7 @@ class SalaScreen extends StatelessWidget {
         final who = AssistantPrefs.instance.shown;
         final showLocked = store.isFree && !AppConfig.hidePricing && ProGate.openPlans != null;
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          // Cabeçalho: a Léa e o progresso do dia.
+          // Cabeçalho: o assistente escolhido e o progresso do dia.
           Container(
             padding: const EdgeInsets.fromLTRB(12, 16, 18, 18),
             decoration: BoxDecoration(
@@ -76,7 +76,9 @@ class SalaScreen extends StatelessWidget {
             Panel(
               child: EmptyNote(
                 icon: Icons.task_alt_rounded,
-                text: done > 0 ? 'Missões do dia cumpridas. Bom trabalho!' : 'Nada pendente agora. A Léa avisa quando surgir algo.',
+                text: done > 0
+                    ? 'Missões do dia cumpridas. Bom trabalho!'
+                    : 'Nada pendente agora. ${who.article == 'a' ? 'A' : 'O'} ${who.name} avisa quando surgir algo.',
               ),
             ),
           for (var i = 0; i < missions.length; i++)
