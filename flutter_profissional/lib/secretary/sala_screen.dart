@@ -7,83 +7,10 @@ import '../config.dart';
 import '../ui/cf_theme.dart';
 import '../ui/motion.dart';
 import '../ui/widgets.dart';
-import 'lea.dart';
+import 'assistant.dart';
 import 'missions.dart';
 
-/// O que a Léa diz, conforme o dia.
-(LeaPose, String) leaMood(List<Mission> missions) {
-  final urgent = missions.where((m) => m.urgent).length;
-  if (urgent > 0) {
-    return (LeaPose.wave, urgent == 1 ? 'Tenho 1 coisa urgente para você' : 'Tenho $urgent coisas urgentes para você');
-  }
-  if (missions.isNotEmpty) {
-    return (LeaPose.clipboard, missions.length == 1 ? '1 missão hoje. Vamos?' : '${missions.length} missões hoje. Vamos?');
-  }
-  return (LeaPose.coffee, 'Tudo em dia por aqui!');
-}
-
-/// Card da Léa na tela inicial: ela acena e chama para a sala.
-class LeaCard extends StatelessWidget {
-  const LeaCard({super.key, required this.onOpen, this.onFinance});
-  final VoidCallback onOpen;
-  final VoidCallback? onFinance;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: SecretaryDay.instance,
-      builder: (context, _) {
-        final missions = todaysMissions(context, onFinance: onFinance);
-        final (pose, words) = leaMood(missions);
-        return Material(
-          color: CF.amberBg,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-            side: const BorderSide(color: CF.lap, width: 1.5),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(24),
-            onTap: onOpen,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 14, 16, 14),
-              child: Row(children: [
-                LeaAvatar(pose: pose, size: 96),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Léa, sua secretária', style: CF.body(13.5, color: CF.amber, weight: FontWeight.w700)),
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: CF.surface,
-                        borderRadius: const BorderRadius.only(
-                          topRight: Radius.circular(16),
-                          bottomLeft: Radius.circular(16),
-                          bottomRight: Radius.circular(16),
-                          topLeft: Radius.circular(4),
-                        ),
-                        border: Border.all(color: CF.line),
-                      ),
-                      child: Text(words, style: CF.body(16.5, weight: FontWeight.w700, height: 1.25)),
-                    ),
-                    const SizedBox(height: 10),
-                    FilledButton(
-                      onPressed: onOpen,
-                      child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Entrar na sala')),
-                    ),
-                  ]),
-                ),
-              ]),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// Sala da Léa: as missões do dia em cards.
+/// Minhas missões: a sala do assistente, com as missões do dia em cards.
 class SalaScreen extends StatelessWidget {
   const SalaScreen({super.key, this.onFinance, this.onAgenda});
   final VoidCallback? onFinance;
@@ -93,13 +20,14 @@ class SalaScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = BillingStore.instance;
     return AnimatedBuilder(
-      animation: Listenable.merge([store, AgendaEvents.instance, SecretaryDay.instance]),
+      animation: Listenable.merge([store, AgendaEvents.instance, SecretaryDay.instance, AssistantPrefs.instance]),
       builder: (context, _) {
         final today = store.today;
         final missions = todaysMissions(context, onFinance: onFinance);
         final done = SecretaryDay.instance.doneCount(today);
         final total = done + missions.length;
-        final (pose, words) = leaMood(missions);
+        final (pose, words) = assistantMood(missions);
+        final who = AssistantPrefs.instance.shown;
         final showLocked = store.isFree && !AppConfig.hidePricing && ProGate.openPlans != null;
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           // Cabeçalho: a Léa e o progresso do dia.
@@ -110,11 +38,13 @@ class SalaScreen extends StatelessWidget {
               borderRadius: BorderRadius.circular(24),
             ),
             child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-              LeaAvatar(pose: pose, size: 104),
-              const SizedBox(width: 12),
+              AssistantAvatar(who: who, pose: pose, size: 104),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Sala da Léa', style: CF.body(26, weight: FontWeight.w700, color: Colors.white)),
+                  Text('Minhas missões', style: CF.body(26, weight: FontWeight.w700, color: Colors.white)),
+                  Text('com ${who.article} ${who.name}, ${who.role.toLowerCase()}',
+                      style: CF.body(14, color: Colors.white70)),
                   const SizedBox(height: 4),
                   Text(words, style: CF.body(16, color: CF.lap, weight: FontWeight.w600)),
                   const SizedBox(height: 14),
@@ -163,6 +93,14 @@ class SalaScreen extends StatelessWidget {
             const _LockedMission(),
           ],
           const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => openAssistantChoice(context),
+              icon: const Icon(Icons.swap_horiz_rounded),
+              label: Text(AssistantPrefs.instance.who == null ? 'Escolher meu assistente' : 'Trocar de assistente'),
+            ),
+          ),
           Text(
             'As missões feitas e as deixadas para amanhã saem da lista até o fim do dia.',
             style: CF.body(13.5, color: CF.muted),
@@ -260,7 +198,7 @@ class _LockedMission extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Missões de dinheiro', style: CF.body(17, weight: FontWeight.w700)),
                   const SizedBox(height: 2),
-                  Text('Assine o Essencial e eu lembro quem cobrar, quando cobrar e as suas contas a pagar.',
+                  Text('Assine o Essencial para eu lembrar quem cobrar, quando cobrar e as suas contas a pagar.',
                       style: CF.body(14.5, color: CF.muted, height: 1.3)),
                 ]),
               ),

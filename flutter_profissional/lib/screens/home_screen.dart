@@ -7,7 +7,6 @@ import '../billing/billing_screen.dart';
 import '../billing/billing_store.dart';
 import '../billing/pro_gate.dart';
 import '../config.dart';
-import '../secretary/sala_screen.dart';
 import '../ui/cf_theme.dart';
 import '../ui/confirmations.dart';
 import '../ui/motion.dart';
@@ -38,7 +37,6 @@ class HomeScreen extends StatelessWidget {
         final now = DateTime.now();
         final today = store.sessionsOn(now);
         final summary = _DaySummary(today: today, onAgenda: onAgenda);
-        final todo = LeaCard(onOpen: onSala ?? () {}, onFinance: onFinance);
         // À noite (a partir das 18h) já dá para confirmar os atendimentos de amanhã.
         final tomorrowDay = DateTime(now.year, now.month, now.day + 1);
         final tomorrow = now.hour >= 18 ? store.sessionsOn(tomorrowDay) : const <(StudentPlan, LessonLine)>[];
@@ -48,9 +46,8 @@ class HomeScreen extends StatelessWidget {
         final late = free ? null : store.overdueByMonth();
         final overdue = (late == null || late.isEmpty) ? null : _OverdueCard(items: late, onBilling: onBilling);
         // Agenda Grátis: sem cobrança nem financeiro no Início; no lugar, o convite.
-        final Widget todoBox = free
-            ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [todo, const SizedBox(height: 14), const FreeInviteCard()])
-            : todo;
+        // As missões do dia ficam com o assistente (canto da tela) e em Minhas missões.
+        final Widget todoBox = free ? const FreeInviteCard() : const SizedBox.shrink();
         final Widget monthBox = free ? const SizedBox.shrink() : month;
         return LayoutBuilder(builder: (context, box) {
           final wide = box.maxWidth >= 980;
