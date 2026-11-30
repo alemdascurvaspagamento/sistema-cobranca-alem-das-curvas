@@ -13,6 +13,7 @@ import '../billing/billing_store.dart';
 import '../profile/profession_profile.dart';
 import 'cloud_sink.dart';
 import 'morning_brief.dart';
+import '../secretary/assistant.dart';
 import 'subscription.dart';
 import 'usage.dart';
 
@@ -337,6 +338,7 @@ class CloudService implements CloudSink {
     await CalendarFeed.instance.load();
     await Snapshots.instance.load();
     unawaited(MorningBrief.instance.load());
+    unawaited(AssistantPrefs.instance.load());
     Usage.track('app_aberto');
     return true;
   }

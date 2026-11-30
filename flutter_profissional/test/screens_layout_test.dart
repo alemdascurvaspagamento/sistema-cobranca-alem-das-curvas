@@ -8,6 +8,7 @@ import 'package:coachflow_profissional/screens/clients_screen.dart';
 import 'package:coachflow_profissional/screens/finance_screen.dart';
 import 'package:coachflow_profissional/screens/reports_screen.dart';
 import 'package:coachflow_profissional/screens/home_screen.dart';
+import 'package:coachflow_profissional/secretary/sala_screen.dart';
 import 'package:coachflow_profissional/ui/cf_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,7 @@ void main() {
 
   final screens = <String, Widget Function()>{
     'Início': () => HomeScreen(onAgenda: () {}, onBilling: () {}, onClients: () {}),
+    'Sala da Léa': () => const SalaScreen(),
     'Agenda': () => const AgendaScreen(),
     'Cobranças': () => const BillingScreen(),
     'Pacientes': () => const ClientsScreen(),
