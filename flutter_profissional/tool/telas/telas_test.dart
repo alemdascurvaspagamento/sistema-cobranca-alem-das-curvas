@@ -78,9 +78,22 @@ Future<GlobalKey> _open(WidgetTester tester, Widget home) async {
 
 ThemeData _theme() {
   final t = CF.theme();
+  ButtonStyle? f(ButtonStyle? s) => s?.copyWith(
+        textStyle: WidgetStateProperty.resolveWith((st) =>
+            (s.textStyle?.resolve(st) ?? const TextStyle()).copyWith(fontFamily: 'Barlow')),
+      );
   return t.copyWith(
     textTheme: t.textTheme.apply(fontFamily: 'Barlow'),
     primaryTextTheme: t.primaryTextTheme.apply(fontFamily: 'Barlow'),
+    filledButtonTheme: FilledButtonThemeData(style: f(t.filledButtonTheme.style)),
+    elevatedButtonTheme: ElevatedButtonThemeData(style: f(t.elevatedButtonTheme.style)),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: f(t.outlinedButtonTheme.style)),
+    textButtonTheme: TextButtonThemeData(style: f(t.textButtonTheme.style)),
+    chipTheme: t.chipTheme.copyWith(labelStyle: (t.chipTheme.labelStyle ?? const TextStyle()).copyWith(fontFamily: 'Barlow')),
+    inputDecorationTheme: t.inputDecorationTheme.copyWith(
+      labelStyle: (t.inputDecorationTheme.labelStyle ?? const TextStyle()).copyWith(fontFamily: 'Barlow'),
+      hintStyle: (t.inputDecorationTheme.hintStyle ?? const TextStyle()).copyWith(fontFamily: 'Barlow'),
+    ),
   );
 }
 
