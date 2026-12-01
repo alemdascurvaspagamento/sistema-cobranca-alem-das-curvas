@@ -88,6 +88,9 @@ void main() {
 
   testWidgets('01 Minhas missões (Léa)', (t) async {
     final k = await _open(t, page(const SalaScreen()));
+    final rp = t.renderObject<RenderParagraph>(find.byType(RichText).first);
+    // ignore: avoid_print
+    print('FONTE-USADA: ${rp.text.style?.fontFamily} / ${rp.text.style?.fontFamilyFallback}');
     await _shot(t, k, '01_missoes_lea');
   });
 
