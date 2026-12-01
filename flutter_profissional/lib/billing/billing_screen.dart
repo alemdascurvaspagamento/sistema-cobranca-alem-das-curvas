@@ -1203,8 +1203,10 @@ Future<void> openLessonEditor(BuildContext context, StudentPlan plan, LessonLine
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      // O espaço do teclado é lido do contexto da própria janela (sheetContext):
+      // assim ela sobe junto com o teclado e o botão Salvar continua visível.
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetContext).bottom),
         child: _LessonEditor(plan: plan, line: line),
       ),
     );
@@ -1434,6 +1436,8 @@ class _LessonEditorState extends State<_LessonEditor> {
               controller: note,
               minLines: 2,
               maxLines: 4,
+              // Ao digitar, rola até deixar o botão Salvar à vista logo abaixo.
+              scrollPadding: const EdgeInsets.only(bottom: 140),
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(labelText: 'Observação (opcional)'),
             ),
