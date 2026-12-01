@@ -58,7 +58,12 @@ Future<GlobalKey> _open(WidgetTester tester, Widget home) async {
   tester.view.devicePixelRatio = 3;
   await tester.pumpWidget(RepaintBoundary(
     key: key,
-    child: MaterialApp(debugShowCheckedModeBanner: false, theme: CF.theme(), home: home),
+    child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: _theme(),
+      builder: (c, child) => DefaultTextStyle.merge(style: const TextStyle(fontFamily: 'Barlow'), child: child!),
+      home: home,
+    ),
   ));
   // Imagens da Léa/Léo precisam carregar de verdade.
   await tester.runAsync(() async {
@@ -69,6 +74,14 @@ Future<GlobalKey> _open(WidgetTester tester, Widget home) async {
   });
   await tester.pumpAndSettle();
   return key;
+}
+
+ThemeData _theme() {
+  final t = CF.theme();
+  return t.copyWith(
+    textTheme: t.textTheme.apply(fontFamily: 'Barlow'),
+    primaryTextTheme: t.primaryTextTheme.apply(fontFamily: 'Barlow'),
+  );
 }
 
 BuildContext _ctx(WidgetTester tester) => tester.element(find.byType(Scaffold).first);
