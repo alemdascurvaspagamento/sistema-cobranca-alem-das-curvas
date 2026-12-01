@@ -437,10 +437,16 @@ class _AssistantChoiceDialogState extends State<_AssistantChoiceDialog> {
           AssistantPrefs.instance.chooseLater();
           Navigator.pop(context);
         },
+        // O tema dá aos botões um fundo claro em relevo; aqui ele fica
+        // transparente, só com a borda branca, para o texto aparecer bem.
         style: TextButton.styleFrom(
           foregroundColor: Colors.white,
-          backgroundColor: Colors.white.withValues(alpha: 0.08),
-          side: const BorderSide(color: Color(0x99FFFFFF)),
+          backgroundColor: Colors.transparent,
+          side: const BorderSide(color: Color(0xCCFFFFFF), width: 1.5),
+          elevation: 0,
+          shadowColor: Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          backgroundBuilder: (context, states, child) => child ?? const SizedBox(),
         ),
         child: const Text('Escolher mais tarde'),
       ),
