@@ -30,6 +30,7 @@ import 'screens/home_screen.dart';
 import 'screens/reports_screen.dart';
 import 'screens/settings_screen.dart';
 import 'ui/cf_theme.dart';
+import 'data/error_report.dart';
 import 'data/morning_brief.dart';
 import 'data/usage.dart';
 import 'ui/confirmations.dart';
@@ -57,6 +58,8 @@ Future<void> main() async {
       debugPrint('Coach Flow: banco indisponível ($e). Só a demonstração funciona.');
     }
   }
+  // Erros do app vão para o painel do administrador (Saúde e Segurança).
+  if (AppConfig.cloudEnabled) ErrorReport.install();
   runApp(const CoachFlowApp());
 }
 

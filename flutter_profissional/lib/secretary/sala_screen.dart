@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../agenda_events.dart';
+import '../billing/billing_engine.dart';
 import '../billing/billing_store.dart';
 import '../billing/pro_gate.dart';
 import '../config.dart';
@@ -72,6 +73,7 @@ class SalaScreen extends StatelessWidget {
             ]),
           ),
           const SizedBox(height: 16),
+          const _TodayAgenda(),
           if (missions.isEmpty)
             Panel(
               child: EmptyNote(
@@ -123,7 +125,7 @@ class _MissionCard extends StatelessWidget {
     final m = mission;
     final color = m.urgent ? CF.red : m.group.color;
     void doIt() {
-      SecretaryDay.instance.markDone(m.key, today);
+      if (!m.keepOpen) SecretaryDay.instance.markDone(m.key, today);
       m.onAction?.call();
     }
 
@@ -210,4 +212,74 @@ class _LockedMission extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// "Sua agenda de hoje": os atendimentos do dia, com os que já terminaram riscados.
+class _TodayAgenda extends StatelessWidget {
+  const _TodayAgenda();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = BillingStore.instance;
+    final t = store.terms;
+    final today = store.today;
+    final now = DateTime.now();
+    final items = [
+      for (final (p, line) in store.sessionsOn(today))
+        if (store.happens(line.outcome)) (p, line),
+    ]..sort((a, b) => (a.$2.time.isEmpty ? '99' : a.$2.time).compareTo(b.$2.time.isEmpty ? '99' : b.$2.time));
+    if (items.isEmpty) return const SizedBox.shrink();
+    final day = todaySessions(now);
+    bool over((StudentPlan, LessonLine) e) {
+      final parts = e.$2.time.split(':');
+      final h = parts.isNotEmpty ? int.tryParse(parts[0]) : null;
+      if (h == null) return false;
+      final m = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
+      final end = DateTime(today.year, today.month, today.day, h, m).add(Duration(minutes: e.$1.durationMinutes));
+      return !end.isAfter(now);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Panel(
+        icon: Icons.today_rounded,
+        color: CF.blue,
+        title: 'Sua agenda de hoje',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(
+            day.left == 0
+                ? 'Atendimentos de hoje concluídos.'
+                : day.left == day.total
+                    ? 'Hoje são ${t.count(day.total)}.'
+                    : 'Faltam ${t.count(day.left)} de ${day.total}.',
+            style: CF.body(14.5, color: CF.muted, weight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          for (final e in items)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(children: [
+                Icon(over(e) ? Icons.check_circle_rounded : Icons.schedule_rounded,
+                    size: 20, color: over(e) ? CF.green : CF.blue),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 52,
+                  child: Text(e.$2.time.isEmpty ? '--:--' : e.$2.time,
+                      style: CF.body(15, weight: FontWeight.w700, color: over(e) ? CF.muted : CF.ink)),
+                ),
+                Expanded(
+                  child: Text(
+                    e.$1.name,
+                    overflow: TextOverflow.ellipsis,
+                    style: CF.body(15, color: over(e) ? CF.muted : CF.ink).copyWith(
+                      decoration: over(e) ? TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+        ]),
+      ),
+    );
+  }
 }

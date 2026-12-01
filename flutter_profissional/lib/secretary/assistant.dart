@@ -70,8 +70,13 @@ class AssistantPrefs extends ChangeNotifier {
   bool get askedLater => _later;
   bool get minimized => _minimized;
 
-  /// Pergunta só uma vez: quem já escolheu ou pediu "mais tarde" não vê de novo.
-  bool get shouldAsk => _who == null && !_later && !_askedThisSession;
+  /// A escolha salva já foi lida (ou não há conta: demonstração, só na memória).
+  bool get ready => loaded || _uid == null;
+
+  /// Pergunta só uma vez na vida da conta: quem já escolheu ou pediu "mais tarde"
+  /// não vê de novo. Espera a escolha salva chegar do banco antes de decidir,
+  /// senão perguntaria de novo a cada vez que o app abre.
+  bool get shouldAsk => ready && _who == null && !_later && !_askedThisSession;
 
   SupabaseClient? get _db {
     try {
@@ -199,29 +204,72 @@ class AssistantPrefs extends ChangeNotifier {
       ];
 }
 
-/// O que o assistente diz agora, montado com os dados reais do dia.
-(AssistantPose, String) assistantMood(List<Mission> missions) {
+/// Atendimentos de hoje: quantos são e quantos ainda faltam (os que ainda não
+/// terminaram pelo relógio). Muda ao longo do dia: 4 aulas, depois faltam 3...
+({int total, int left}) todaySessions([DateTime? now]) {
   final store = BillingStore.instance;
-  final now = DateTime.now();
-  final hello = now.hour < 12 ? 'Bom dia' : (now.hour < 18 ? 'Boa tarde' : 'Boa noite');
+  final at = now ?? DateTime.now();
+  final today = store.today;
+  var total = 0, left = 0;
+  for (final (p, line) in store.sessionsOn(today)) {
+    if (!store.happens(line.outcome)) continue;
+    total++;
+    final parts = line.time.split(':');
+    final h = parts.isNotEmpty ? int.tryParse(parts[0]) : null;
+    final m = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
+    if (h == null) {
+      left++; // sem horário: conta como pendente até o fim do dia
+      continue;
+    }
+    final end = DateTime(today.year, today.month, today.day, h, m).add(Duration(minutes: p.durationMinutes));
+    if (end.isAfter(at)) left++;
+  }
+  return (total: total, left: left);
+}
+
+/// O que o assistente diz agora, montado com os dados reais do dia.
+/// A frase acompanha o dia: cada atendimento que termina diminui o "faltam".
+(AssistantPose, String) assistantMood(List<Mission> missions, {DateTime? now}) {
+  final store = BillingStore.instance;
+  final at = now ?? DateTime.now();
+  final hello = at.hour < 12 ? 'Bom dia' : (at.hour < 18 ? 'Boa tarde' : 'Boa noite');
+  final t = store.terms;
+  final day = todaySessions(at);
+  // Complemento sobre a agenda, usado junto das outras frases.
+  final agenda = day.total == 0
+      ? ''
+      : day.left == 0
+          ? ' Os atendimentos de hoje já terminaram.'
+          : day.left == day.total
+              ? ' Hoje são ${t.count(day.total)}.'
+              : ' Faltam ${t.count(day.left)} de ${day.total} hoje.';
   final overdue = missions.where((m) => m.urgent && m.group == MissionGroup.dinheiro).length;
   final urgent = missions.where((m) => m.urgent).length;
   if (overdue > 0) {
-    return (AssistantPose.missoes, overdue == 1 ? 'Chefe, identifiquei 1 pagamento em atraso!' : 'Chefe, identifiquei $overdue pagamentos em atraso!');
+    return (
+      AssistantPose.missoes,
+      '${overdue == 1 ? 'Chefe, identifiquei 1 pagamento em atraso!' : 'Chefe, identifiquei $overdue pagamentos em atraso!'}$agenda'
+    );
   }
   if (urgent > 0) {
-    return (AssistantPose.missoes, 'Chefe, temos ${urgent == 1 ? '1 pendência urgente' : '$urgent pendências urgentes'}!');
+    return (AssistantPose.missoes, 'Chefe, temos ${urgent == 1 ? '1 pendência urgente' : '$urgent pendências urgentes'}!$agenda');
   }
   if (missions.isNotEmpty) {
-    return (AssistantPose.missoes,
-        missions.length == 1 ? 'Temos 1 missão para concluir hoje!' : 'Temos ${missions.length} missões para concluir hoje!');
+    return (
+      AssistantPose.missoes,
+      '${missions.length == 1 ? 'Temos 1 missão para concluir hoje!' : 'Temos ${missions.length} missões para concluir hoje!'}$agenda'
+    );
   }
-  final today = store.sessionsOn(store.today).where((e) => store.happens(e.$2.outcome)).length;
-  if (today == 0) {
+  if (day.total == 0) {
     return (AssistantPose.reflexao, 'Seu dia está sem compromissos. Vamos organizar sua agenda?');
   }
-  final t = store.terms;
-  return (AssistantPose.recepcao, '$hello, chefe! Você tem ${t.count(today)} hoje. Tudo em ordem!');
+  if (day.left == 0) {
+    return (AssistantPose.recepcao, 'Atendimentos de hoje concluídos! Bom trabalho, chefe.');
+  }
+  if (day.left == day.total) {
+    return (AssistantPose.recepcao, '$hello, chefe! Você tem ${t.count(day.total)} hoje. Tudo em ordem!');
+  }
+  return (AssistantPose.recepcao, '$hello, chefe! Faltam ${t.count(day.left)} de ${day.total} hoje. Tudo em ordem!');
 }
 
 /// Avatar do assistente, com movimento curto (2,5 s) feito no próprio app.
@@ -389,7 +437,17 @@ class _AssistantChoiceDialogState extends State<_AssistantChoiceDialog> {
           AssistantPrefs.instance.chooseLater();
           Navigator.pop(context);
         },
-        style: TextButton.styleFrom(foregroundColor: const Color(0xFFC9D6E8)),
+        // O tema dá aos botões um fundo claro em relevo; aqui ele fica
+        // transparente, só com a borda branca, para o texto aparecer bem.
+        style: TextButton.styleFrom(
+          foregroundColor: Colors.white,
+          backgroundColor: Colors.transparent,
+          side: const BorderSide(color: Color(0xCCFFFFFF), width: 1.5),
+          elevation: 0,
+          shadowColor: Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          backgroundBuilder: (context, states, child) => child ?? const SizedBox(),
+        ),
         child: const Text('Escolher mais tarde'),
       ),
       Text('Você cuida dos seus clientes. Nós cuidamos da sua organização.',
@@ -457,17 +515,35 @@ class FloatingAssistant extends StatefulWidget {
 }
 
 class _FloatingAssistantState extends State<FloatingAssistant> {
+  Timer? _clock;
+
   @override
   void initState() {
     super.initState();
-    // Primeiro acesso: pergunta quem será o assistente.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final prefs = AssistantPrefs.instance;
-      if (mounted && prefs.shouldAsk) {
-        prefs.markAsked();
-        openAssistantChoice(context);
-      }
+    // Primeiro acesso: pergunta quem será o assistente — só depois que a escolha
+    // salva chegou do banco (quem já escolheu nunca vê a pergunta de novo).
+    AssistantPrefs.instance.addListener(_maybeAsk);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeAsk());
+    // A frase acompanha o relógio ("faltam 3 de 4 hoje").
+    _clock = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
     });
+  }
+
+  void _maybeAsk() {
+    final prefs = AssistantPrefs.instance;
+    if (!mounted || !prefs.shouldAsk) return;
+    prefs.markAsked();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) openAssistantChoice(context);
+    });
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    AssistantPrefs.instance.removeListener(_maybeAsk);
+    super.dispose();
   }
 
   @override

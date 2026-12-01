@@ -63,7 +63,7 @@ class Confirmations extends ChangeNotifier {
       dateOnly(line.date) == dateOnly(day) &&
       line.outcome == LessonOutcome.charged &&
       line.record?.status != LessonStatus.completed &&
-      plan.phone.replaceAll(RegExp(r'[^0-9]'), '').length >= 10;
+      BillingStore.instance.confirmPhone(plan).replaceAll(RegExp(r'[^0-9]'), '').length >= 10;
 
   String messageFor(StudentPlan plan, LessonLine line) {
     final t = BillingStore.instance.terms;
@@ -84,7 +84,7 @@ class Confirmations extends ChangeNotifier {
   /// Abre o WhatsApp com a mensagem pronta e marca como enviada. Devolve se abriu.
   Future<bool> send(BuildContext context, StudentPlan plan, LessonLine line) async {
     if (!ProGate.check(context, 'A confirmação pelo WhatsApp')) return false;
-    var phone = plan.phone.replaceAll(RegExp(r'[^0-9]'), '');
+    var phone = BillingStore.instance.confirmPhone(plan).replaceAll(RegExp(r'[^0-9]'), '');
     if (phone.length == 10 || phone.length == 11) phone = '55$phone';
     final url = whatsAppLink(phone, text: messageFor(plan, line));
     final ok = await launchUrl(url, mode: LaunchMode.externalApplication);
