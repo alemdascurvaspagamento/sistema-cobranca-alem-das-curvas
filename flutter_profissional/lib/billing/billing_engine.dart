@@ -142,6 +142,7 @@ class StudentPlan {
     this.payerId = '',
     this.payerName = '',
     this.payerPhone = '',
+    this.confirmPayer = false,
   });
 
   final String id;
@@ -182,12 +183,16 @@ class StudentPlan {
   final String payerName;
   final String payerPhone;
 
+  /// Confirmação de aula vai para quem paga (ex.: a mãe de uma criança),
+  /// e não para o WhatsApp do próprio cliente.
+  final bool confirmPayer;
+
   bool get hasRoutine => weekdays.isNotEmpty;
 
   /// Valor de cada atendimento (por atendimento ou por hora).
   double get unitPrice => model == BillingModel.hourly ? rate * durationMinutes / 60 : rate;
 
-  StudentPlan copyWith({int? dueDay, double? rate, BillingModel? model, bool? active, String? payerId, String? payerName, String? payerPhone}) => StudentPlan(
+  StudentPlan copyWith({int? dueDay, double? rate, BillingModel? model, bool? active, String? payerId, String? payerName, String? payerPhone, bool? confirmPayer}) => StudentPlan(
         id: id,
         name: name,
         rate: rate ?? this.rate,
@@ -205,6 +210,7 @@ class StudentPlan {
         payerId: payerId ?? this.payerId,
         payerName: payerName ?? this.payerName,
         payerPhone: payerPhone ?? this.payerPhone,
+        confirmPayer: confirmPayer ?? this.confirmPayer,
       );
 }
 

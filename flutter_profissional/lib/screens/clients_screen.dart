@@ -518,6 +518,17 @@ class _ClientFormState extends State<_ClientForm> {
   late String payerId = widget.plan?.payerId ?? '';
   late final payerName = TextEditingController(text: widget.plan?.payerName ?? '');
   late final payerPhone = TextEditingController(text: widget.plan?.payerPhone ?? '');
+  late bool confirmPayer = widget.plan?.confirmPayer ?? false;
+
+  /// WhatsApp de quem paga, conforme a escolha atual do formulário.
+  String get _payerDigits {
+    final d = switch (payerMode) {
+      1 => store.activePlans.where((x) => x.id == payerId).firstOrNull?.phone ?? '',
+      2 => payerPhone.text,
+      _ => '',
+    };
+    return d.replaceAll(RegExp(r'[^0-9]'), '');
+  }
   String? error;
 
   @override
@@ -607,6 +618,7 @@ class _ClientFormState extends State<_ClientForm> {
       payerId: payerMode == 1 ? payerId : '',
       payerName: payerMode == 2 ? payerName.text.trim() : '',
       payerPhone: payerMode == 2 ? payerPhone.text.replaceAll(RegExp(r'[^0-9]'), '') : '',
+      confirmPayer: payerMode != 0 && confirmPayer,
     );
     final isNew = widget.plan == null;
     store.savePlan(p);
@@ -676,6 +688,40 @@ class _ClientFormState extends State<_ClientForm> {
             controller: payerPhone,
             keyboardType: TextInputType.phone,
             decoration: const InputDecoration(labelText: 'WhatsApp do responsável', hintText: '(11) 99999-9999'),
+          ),
+        ],
+        if (payerMode != 0) ...[
+          const SizedBox(height: 4),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: confirmPayer,
+            onChanged: (v) => setState(() => confirmPayer = v),
+            title: Text('Confirmação de aula vai para quem paga', style: CF.body(15, weight: FontWeight.w700)),
+            subtitle: Text(
+              confirmPayer
+                  ? 'A confirmação de ${store.terms.theSession} vai para o WhatsApp do responsável.'
+                  : 'A confirmação de ${store.terms.theSession} vai para o WhatsApp de $first.',
+              style: CF.body(13, color: CF.muted),
+            ),
+          ),
+          // Mesmo número nos dois: a confirmação cairia no responsável sem ninguém perceber.
+          ListenableBuilder(
+            listenable: Listenable.merge([phone, payerPhone]),
+            builder: (context, _) {
+              final same = !confirmPayer &&
+                  _payerDigits.length >= 8 &&
+                  phone.text.replaceAll(RegExp(r'[^0-9]'), '') == _payerDigits;
+              if (!same) return const SizedBox.shrink();
+              return Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: CF.amberBg, borderRadius: BorderRadius.circular(10)),
+                child: Text(
+                  'O WhatsApp de $first é igual ao de quem paga: a confirmação de ${store.terms.theSession} '
+                  'vai chegar para o responsável. Se $first tem WhatsApp próprio, coloque o número dele no campo WhatsApp.',
+                  style: CF.body(13.5, color: const Color(0xFF7A4A00), weight: FontWeight.w600),
+                ),
+              );
+            },
           ),
         ],
       ],
