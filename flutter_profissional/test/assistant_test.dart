@@ -75,4 +75,35 @@ void main() {
       expect(find.textContaining(other.name), findsNothing);
     });
   }
+
+  test('A conta de atendimentos de hoje diminui ao longo do dia', () {
+    BillingStore.instance.seed(professionById('personal'), BillingModel.perSession);
+    final today = BillingStore.instance.today;
+    final morning = todaySessions(DateTime(today.year, today.month, today.day, 0, 1));
+    final night = todaySessions(DateTime(today.year, today.month, today.day, 23, 59));
+    expect(morning.left, morning.total, reason: 'de madrugada, nada terminou');
+    expect(night.left <= morning.left, isTrue);
+    if (morning.total > 0) {
+      final (_, words) = assistantMood(const [], now: DateTime(today.year, today.month, today.day, 23, 59));
+      expect(words, anyOf(contains('concluídos'), contains('já terminaram'), contains('Faltam')));
+      final (_, early) = assistantMood(const [], now: DateTime(today.year, today.month, today.day, 0, 1));
+      expect(early, contains('Você tem'));
+    }
+  });
+
+  testWidgets('"Escolher mais tarde" é legível no fundo escuro', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
+    await tester.pumpWidget(MaterialApp(
+      theme: CF.theme(),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: Center(child: TextButton(onPressed: () => openAssistantChoice(context), child: const Text('abrir'))),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+    final button = tester.widget<TextButton>(find.widgetWithText(TextButton, 'Escolher mais tarde'));
+    expect(button.style!.foregroundColor!.resolve(<WidgetState>{}), Colors.white);
+  });
 }

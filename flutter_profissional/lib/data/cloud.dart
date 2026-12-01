@@ -91,6 +91,7 @@ class CloudService implements CloudSink {
         'payer_id': p.payerId.isEmpty ? null : p.payerId,
         'payer_name': p.payerName,
         'payer_phone': p.payerPhone,
+        'confirm_payer': p.confirmPayer,
       };
 
   @override
@@ -245,6 +246,7 @@ class CloudService implements CloudSink {
           payerId: c['payer_id'] as String? ?? '',
           payerName: c['payer_name'] as String? ?? '',
           payerPhone: c['payer_phone'] as String? ?? '',
+          confirmPayer: c['confirm_payer'] as bool? ?? false,
         ),
     ];
 

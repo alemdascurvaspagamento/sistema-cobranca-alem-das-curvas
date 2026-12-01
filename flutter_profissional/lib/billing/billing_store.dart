@@ -271,6 +271,24 @@ class BillingStore extends ChangeNotifier {
   List<StudentPlan> dependentsOf(StudentPlan head) =>
       [for (final x in activePlans) if (x.id != head.id && x.payerId == head.id) x];
 
+  /// WhatsApp que recebe a confirmação de aula de [p]: o do próprio cliente,
+  /// ou o de quem paga quando o cadastro pede ("Confirmação vai para quem paga").
+  String confirmPhone(StudentPlan p) {
+    if (p.confirmPayer) {
+      final g = groupFor(p);
+      if (g != null && _digits(g.payerPhone).length >= 10) return g.payerPhone;
+    }
+    return p.phone;
+  }
+
+  /// O WhatsApp do cliente é o mesmo de quem paga por ele? (a confirmação cairia no responsável)
+  bool phoneSameAsPayer(StudentPlan p) {
+    final g = groupFor(p);
+    if (g == null || g.head?.id == p.id) return false;
+    final mine = _digits(p.phone);
+    return mine.length >= 8 && mine == _digits(g.payerPhone);
+  }
+
   /// Grupo de pagamento de [p]: um responsável e as pessoas que ele paga. `null` = paga sozinho.
   PayGroup? groupFor(StudentPlan p) {
     final clientPayer = payerOf(p);

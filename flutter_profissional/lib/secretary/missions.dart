@@ -4,6 +4,7 @@ import '../billing/billing_engine.dart';
 import '../billing/billing_screen.dart';
 import '../billing/billing_store.dart';
 import '../ui/cf_theme.dart';
+import '../ui/confirmations.dart';
 
 /// Grupos de missão: cada um tem uma cor na sala da Léa.
 enum MissionGroup { dinheiro, agenda, clientes, contas }
@@ -36,6 +37,7 @@ class Mission {
     this.actionLabel,
     this.onAction,
     this.urgent = false,
+    this.keepOpen = false,
   });
 
   /// Identifica a missão no dia (para "feita" e "deixar para amanhã").
@@ -52,6 +54,10 @@ class Mission {
 
   /// Dinheiro atrasado: não pode ser deixado para amanhã.
   final bool urgent;
+
+  /// O botão não encerra a missão: ela some sozinha quando o trabalho termina
+  /// (ex.: confirmar as aulas do dia, uma por uma).
+  final bool keepOpen;
 }
 
 /// O que a Léa lembra do dia: missões feitas e deixadas para amanhã.
@@ -113,6 +119,31 @@ List<Mission> todaysMissions(BuildContext context, {VoidCallback? onFinance}) {
   final out = <Mission>[];
   void add(Mission m) {
     if (!day.hidden(m.key, today)) out.add(m);
+  }
+
+  // Confirmar pelo WhatsApp os atendimentos de hoje que ainda vão acontecer (Profissional).
+  if (store.isPro) {
+    final toConfirm = [
+      for (final e in store.sessionsOn(today))
+        if (Confirmations.canConfirmOn(e.$1, e.$2, today) &&
+            !Confirmations.instance.sent(e.$1.id, e.$2.date) &&
+            (e.$2.time.isEmpty || _minutes(e.$2.time) > nowMin))
+          e,
+    ];
+    if (toConfirm.isNotEmpty) {
+      add(Mission(
+        key: 'confirmar-hoje:${dateOnly(today)}',
+        group: MissionGroup.agenda,
+        priority: 2,
+        icon: Icons.chat_rounded,
+        title: 'Confirmar ${t.count(toConfirm.length)} de hoje',
+        detail: 'Uma mensagem pelo WhatsApp para cada cliente, pronta para enviar.',
+        actionLabel: 'Confirmar',
+        keepOpen: true,
+        onAction: () => showConfirmQueue(context, toConfirm),
+        onOpen: () => showConfirmQueue(context, toConfirm),
+      ));
+    }
   }
 
   // Atendimentos de hoje que já passaram e não foram marcados.
