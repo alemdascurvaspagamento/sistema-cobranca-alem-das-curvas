@@ -1512,12 +1512,13 @@ class _SwitchBox extends StatelessWidget {
   final ValueChanged<bool> onChanged;
 
   @override
-  Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(
-          color: CF.surface,
+  Widget build(BuildContext context) => Material(
+        color: CF.surface,
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: CF.line),
+          side: BorderSide(color: CF.line),
         ),
+        clipBehavior: Clip.antiAlias,
         child: SwitchListTile(
           value: value,
           onChanged: onChanged,
