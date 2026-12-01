@@ -131,7 +131,8 @@ class WhatsAppAuto extends ChangeNotifier {
       final day = DateTime(today.year, today.month, today.day + i);
       for (final (p, line) in store.sessionsOn(day)) {
         if (!store.happens(line.outcome)) continue;
-        var phone = p.phone;
+        // Mesmo destino da confirmação manual: o cliente, ou quem paga se o cadastro pedir.
+        var phone = store.confirmPhone(p);
         if (phone.trim().isEmpty) phone = store.payerOf(p)?.phone ?? p.payerPhone;
         sessions.add({'c': p.id, 'n': p.name, 'p': phone, 'd': _d(day), 't': line.time});
       }
