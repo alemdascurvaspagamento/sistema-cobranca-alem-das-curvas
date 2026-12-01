@@ -68,6 +68,9 @@ class AdminApi {
 
   Future<List<Map<String, dynamic>>> support() async => _list(await _rpc('cf_admin_support'));
 
+  /// Saúde e Segurança: última verificação de cada item, 24 h por hora e erros do app.
+  Future<Map<String, dynamic>> health() async => _map(await _rpc('cf_admin_health'));
+
   Future<List<Map<String, dynamic>>> log() async => _list(await _rpc('cf_admin_log_list', {'p_limit': 200}));
 
   Future<Map<String, dynamic>> finance() async => _map(await _rpc('cf_admin_finance'));

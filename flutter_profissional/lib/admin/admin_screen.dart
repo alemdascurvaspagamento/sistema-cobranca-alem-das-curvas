@@ -9,6 +9,7 @@ import '../ui/widgets.dart';
 import 'admin_account.dart';
 import 'admin_api.dart';
 import 'admin_widgets.dart';
+import 'health_tab.dart';
 
 int _i(Object? v) => (v as num?)?.toInt() ?? 0;
 double _n(Object? v) => (v as num?)?.toDouble() ?? 0;
@@ -33,7 +34,7 @@ class _AdminScreenState extends State<AdminScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = ['Visão geral', 'Contas', 'Funil', 'Financeiro', 'Suporte', 'Registro'];
+    final tabs = ['Visão geral', 'Contas', 'Funil', 'Financeiro', 'Suporte', 'Registro', 'Saúde e Segurança'];
     Widget body;
     switch (tab) {
       case 0:
@@ -46,8 +47,10 @@ class _AdminScreenState extends State<AdminScreen> {
         body = _FinanceTab(api: api);
       case 4:
         body = _SupportTab(api: api);
-      default:
+      case 5:
         body = _LogTab(api: api, reload: reload);
+      default:
+        body = HealthTab(api: api, key: ValueKey('saude-$reload'));
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       PageTitle('Painel do Léguno',
