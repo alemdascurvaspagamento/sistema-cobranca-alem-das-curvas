@@ -7,8 +7,8 @@
 // POST: confere a assinatura com WHATSAPP_APP_SECRET (se configurada) antes de ler.
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const VERIFY = Deno.env.get('WHATSAPP_VERIFY_TOKEN') ?? '';
-const APP_SECRET = Deno.env.get('WHATSAPP_APP_SECRET') ?? '';
+const VERIFY = (Deno.env.get('WHATSAPP_VERIFY_TOKEN') ?? '').trim();
+const APP_SECRET = (Deno.env.get('WHATSAPP_APP_SECRET') ?? '').trim();
 const WA_TOKEN = Deno.env.get('WHATSAPP_TOKEN') ?? '';
 const WA_PHONE_ID = Deno.env.get('WHATSAPP_PHONE_ID') ?? '';
 const GRAPH = 'https://graph.facebook.com/v21.0';
@@ -121,6 +121,8 @@ Deno.serve(async (req) => {
 
   const raw = await req.text();
   if (!(await validSignature(raw, req.headers.get('x-hub-signature-256')))) {
+    // Só o tamanho do segredo (nunca o valor): a chave da Meta tem 32 caracteres.
+    console.warn(`assinatura inválida (segredo com ${APP_SECRET.length} caracteres)`);
     return new Response('assinatura inválida', { status: 401 });
   }
   const body = JSON.parse(raw || '{}');
