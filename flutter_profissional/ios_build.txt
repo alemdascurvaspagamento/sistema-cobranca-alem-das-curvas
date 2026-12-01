@@ -42,3 +42,4 @@ build 2026-11-28T14:51:20Z 1.0.2: assinaturas pela Apple no iPhone (Plano C), Co
 1.0.2: 'Aguarde…' só no plano tocado (28/11)
 1.0.3: Léa e Léo + assinaturas pela Apple (30/11)
 1.0.3: correção do nome do assistente em Minhas missões (30/11)
+1.0.4: teclado não cobre o Salvar, agenda de hoje nas missões, confirmação para quem paga, Saúde e Segurança (01/12)

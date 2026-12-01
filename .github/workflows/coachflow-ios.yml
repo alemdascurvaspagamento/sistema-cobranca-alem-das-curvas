@@ -118,7 +118,7 @@ jobs:
             lines=$(grep -E 'error:|Error|ERROR|failed|No profiles|requires a provisioning|Signing' "$log" | tail -25)
             [ -n "$lines" ] || lines=$(tail -25 "$log")
             echo "::error title=$1::$(printf '%s' "$lines" | sed -e 's/%/%25/g' | tr '\n' '|')"; exit 1; }
-          flutter build ios --config-only --no-codesign --release --build-name=1.0.3 --build-number=${{ github.run_number }} --dart-define=APPLE_IAP=true > "$log" 2>&1 || fail "Preparar o Flutter"
+          flutter build ios --config-only --no-codesign --release --build-name=1.0.4 --build-number=${{ github.run_number }} --dart-define=APPLE_IAP=true --dart-define=APP_VERSION=1.0.4 > "$log" 2>&1 || fail "Preparar o Flutter"
           (cd ios && pod install) >> "$log" 2>&1 || fail "Bibliotecas do iPhone (pod install)"
           xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Runner.xcarchive" archive \
@@ -149,7 +149,7 @@ jobs:
             -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" \
             -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" > "$log" 2>&1 || {
               echo "::error title=Envio para a Apple::$(grep -E 'error|Error|ERROR|failed' "$log" | tail -25 | sed -e 's/%/%25/g' | tr '\n' '|')"; exit 1; }
-          echo "::notice title=TestFlight::Versão 1.0.1 (${{ github.run_number }}) enviada. A Apple processa em 10 a 30 minutos."
+          echo "::notice title=TestFlight::Versão 1.0.4 (${{ github.run_number }}) enviada. A Apple processa em 10 a 30 minutos."
 
       - name: Apagar a chave
         if: always()
