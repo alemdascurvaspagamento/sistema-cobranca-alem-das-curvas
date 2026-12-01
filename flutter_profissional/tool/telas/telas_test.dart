@@ -24,11 +24,16 @@ final _out = Directory(Platform.environment['TELAS_OUT'] ?? 'telas_saida');
 
 Future<void> _loadFonts() async {
   final dir = Platform.environment['FONTS_DIR'] ?? 'fonts';
-  final barlow = FontLoader('Roboto');
-  for (final f in Directory(dir).listSync().whereType<File>().where((f) => f.path.endsWith('.ttf'))) {
-    barlow.addFont(Future.value(ByteData.view(f.readAsBytesSync().buffer)));
+  final files = Directory(dir).listSync().whereType<File>().where((f) => f.path.endsWith('.ttf')).toList();
+  // Nos testes, textos sem fonte conhecida saem como quadradinhos (fonte "FlutterTest"/"Ahem").
+  // Carrega a Barlow com esses nomes também, para a foto sair com letras de verdade.
+  for (final family in ['Roboto', 'FlutterTest', 'Ahem', 'Barlow']) {
+    final l = FontLoader(family);
+    for (final f in files) {
+      l.addFont(Future.value(ByteData.view(f.readAsBytesSync().buffer)));
+    }
+    await l.load();
   }
-  await barlow.load();
   final icons = Platform.environment['ICONS_FONT'];
   if (icons != null && File(icons).existsSync()) {
     final l = FontLoader('MaterialIcons')..addFont(Future.value(ByteData.view(File(icons).readAsBytesSync().buffer)));
