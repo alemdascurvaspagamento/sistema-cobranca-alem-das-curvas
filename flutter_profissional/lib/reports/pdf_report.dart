@@ -134,7 +134,6 @@ Future<Uint8List> buildReportPdf(BillingStore store, {required DateTime month, r
           padding: const pw.EdgeInsets.fromLTRB(10, 8, 8, 8),
           decoration: pw.BoxDecoration(
             color: _soft,
-            borderRadius: pw.BorderRadius.circular(6),
             border: pw.Border(left: pw.BorderSide(color: accent, width: 3)),
           ),
           child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
