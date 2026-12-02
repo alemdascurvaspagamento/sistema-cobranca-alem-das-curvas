@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../reports/pdf_report.dart';
+
 import '../data/usage.dart';
 import 'package:flutter/services.dart';
 
@@ -77,7 +79,7 @@ class _ReportsOverview extends StatelessWidget {
         return LayoutBuilder(builder: (context, box) {
           final wide = box.maxWidth >= 980;
           final title = wide
-              ? PageTitle('Relatórios', icon: Icons.insights_rounded, color: CF.violet, subtitle: 'Seu negócio numa leitura só', trailing: _CopyButton(month: m))
+              ? PageTitle('Relatórios', icon: Icons.insights_rounded, color: CF.violet, subtitle: 'Seu negócio numa leitura só', trailing: Row(mainAxisSize: MainAxisSize.min, children: [_PdfButton(month: m), const SizedBox(width: 8), _CopyButton(month: m)]))
               : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   const PageTitle('Relatórios', icon: Icons.insights_rounded, color: CF.violet, subtitle: 'Seu negócio numa leitura só'),
                   Row(children: [
@@ -85,6 +87,7 @@ class _ReportsOverview extends StatelessWidget {
                       child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: MonthSwitcher()),
                     ),
                     const SizedBox(width: 8),
+                    _PdfButton(month: m, compact: true),
                     _CopyButton(month: m, compact: true),
                   ]),
                 ]);
@@ -524,5 +527,55 @@ class _CopyButton extends StatelessWidget {
           onPressed: () => _copy(context),
           icon: const Icon(Icons.copy_rounded, size: 18),
           label: const Text('Copiar resumo'),
+        );
+}
+
+/// Gera o relatório do mês em PDF (com gráficos, logo e o nome do profissional).
+class _PdfButton extends StatelessWidget {
+  const _PdfButton({required this.month, this.compact = false});
+  final DateTime month;
+  final bool compact;
+
+  Future<void> _make(BuildContext context) async {
+    final store = BillingStore.instance;
+    final ctrl = TextEditingController(text: store.businessName.isNotEmpty ? store.businessName : store.pixName);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Relatório em PDF'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${capitalize(monthNames[month.month - 1])} de ${month.year}: ganhos, despesas, clientes e atendimentos em gráficos.'),
+          const SizedBox(height: 14),
+          TextField(controller: ctrl, decoration: const InputDecoration(labelText: 'Nome que aparece no relatório')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(c, ctrl.text.trim()), child: const Text('Gerar PDF')),
+        ],
+      ),
+    );
+    if (name == null || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(const SnackBar(content: Text('Montando o relatório...')));
+    try {
+      await downloadReportPdf(store, month: month, proName: name.isEmpty ? 'Profissional' : name);
+      Usage.track('relatorio_pdf');
+      messenger.showSnackBar(const SnackBar(content: Text('Relatório pronto. Abra o arquivo para ver ou imprimir.')));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Não foi possível gerar o relatório. Tente de novo.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => compact
+      ? IconButton(
+          tooltip: 'Relatório em PDF',
+          onPressed: () => _make(context),
+          icon: const Icon(Icons.picture_as_pdf_rounded),
+        )
+      : FilledButton.icon(
+          onPressed: () => _make(context),
+          icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+          label: const Text('Relatório em PDF'),
         );
 }
