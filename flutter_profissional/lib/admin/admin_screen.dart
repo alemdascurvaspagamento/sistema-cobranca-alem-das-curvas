@@ -257,6 +257,7 @@ class _AccountRow extends StatelessWidget {
       if (a.profession != null) a.profession!,
       '${a.clients} ${a.clients == 1 ? 'cliente' : 'clientes'}',
       a.platformLabel,
+      a.payLabel,
     ].where((e) => e != '—').join(' · ');
     return InkWell(
       onTap: onTap,

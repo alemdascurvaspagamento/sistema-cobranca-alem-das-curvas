@@ -152,6 +152,7 @@ class _AccountViewState extends State<_AccountView> {
                 row('Último acesso', sinceText(a.lastActivity, now)),
                 row('Clientes ativos', '${a.clients}'),
                 row('Plano', '${a.plan == 'essencial' ? 'Essencial' : 'Profissional'}'),
+                row('Paga por', a.payLabel),
                 row(period.$1, period.$2),
               ]),
             ),
