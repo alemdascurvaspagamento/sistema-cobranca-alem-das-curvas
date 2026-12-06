@@ -1446,7 +1446,8 @@ class _LessonEditorState extends State<_LessonEditor> {
               Text(error!, style: CF.body(15, color: CF.red, weight: FontWeight.w600)),
             ],
             const SizedBox(height: 18),
-            Row(children: [
+            // Em tela estreita os botões descem de linha; o Salvar nunca sai da tela.
+            Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, runSpacing: 8, children: [
               if (line.record != null && !_isPlainExtra(line.record!))
                 TextButton(onPressed: _clear, child: const Text('Voltar ao normal')),
               if (line.isExtra)
@@ -1461,7 +1462,6 @@ class _LessonEditorState extends State<_LessonEditor> {
                   },
                   child: const Text('Desmarcar'),
                 ),
-              const Spacer(),
               FilledButton(onPressed: _save, child: Text('Salvar ${_t.session}')),
             ]),
           ]),
