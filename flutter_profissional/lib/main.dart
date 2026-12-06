@@ -39,6 +39,7 @@ import 'ui/login_screen.dart';
 import 'ui/onboarding.dart';
 import 'ui/sales_entry.dart';
 import 'secretary/assistant.dart';
+import 'data/warroom.dart';
 import 'secretary/sala_screen.dart';
 
 Future<void> main() async {
@@ -58,6 +59,8 @@ Future<void> main() async {
   }
   // Erros do app vão para o painel do administrador (Saúde e Segurança).
   if (AppConfig.cloudEnabled) ErrorReport.install();
+  // War Room: avisa quando alguém abre o app (sem dados pessoais).
+  if (AppConfig.cloudEnabled) WarRoom.ping();
   runApp(const CoachFlowApp());
 }
 
