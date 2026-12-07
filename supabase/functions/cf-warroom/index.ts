@@ -1,8 +1,8 @@
-// War Room do Léguno: roda a cada 5 minutos e avisa o Daniel por e-mail.
-// - Na hora: conta nova, mudança de plano/pagamento, instalação do app, erro no app, problema no sistema.
-// - Visitas ao site e ao app: juntas, no máximo 1 e-mail por hora (das 7h às 23h).
-// - Todo dia às 8h: resumo do dia anterior.
-// Limite: até 40 e-mails do War Room por dia (o resto espera o próximo envio).
+// War Room do Léguno: roda a cada 5 minutos.
+// - Todo dia às 8h: UM e-mail com o resumo completo do dia anterior
+//   (contas novas, planos e pagamentos, visitas, instalações, erros e alertas).
+// - Fora disso, só avisa na hora se algo sair do ar (e quando voltar ao normal).
+
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const RESEND = Deno.env.get('RESEND_API_KEY') ?? '';
@@ -67,29 +67,23 @@ ${sections.map((s) => `<h3 style="margin:18px 0 6px;color:${s.urgent ? '#B42330'
   return r.ok;
 }
 
-Deno.serve(async () => {
-  const now = new Date();
-  const nowIso = now.toISOString();
-  const cursor = (await state<{ at: string }>('cursor'))?.at ?? new Date(now.getTime() - 10 * 60_000).toISOString();
-  const since = encodeURIComponent(cursor);
+// Junta tudo o que aconteceu entre `from` e `to` (contas, pagamentos, instalações, visitas, erros).
+async function collect(from: string, to: string): Promise<Section[]> {
+  const f = encodeURIComponent(from), t = encodeURIComponent(to);
   const sections: Section[] = [];
-  let urgent = false;
 
-  // 1) Contas novas
   const subs = await get<{ owner_id: string; plan: string; status: string; created_at: string; internal: boolean | null }>(
-    `cf_subscriptions?created_at=gt.${since}&created_at=lte.${encodeURIComponent(nowIso)}&select=owner_id,plan,status,created_at,internal&order=created_at`);
+    `cf_subscriptions?created_at=gte.${f}&created_at=lt.${t}&select=owner_id,plan,status,created_at,internal&order=created_at`);
   if (subs.length) {
     const lines: string[] = [];
     for (const s of subs) {
       lines.push(`${hhmm(s.created_at)} · <b>${esc(await emailOf(s.owner_id))}</b> · plano ${esc(s.plan)} (${esc(s.status)})${s.internal ? ' · conta interna' : ''}`);
     }
-    sections.push({ title: `Conta nova no Léguno (${subs.length})`, lines, urgent: true });
-    urgent = true;
+    sections.push({ title: `Contas novas (${subs.length})`, lines, urgent: false });
   }
 
-  // 2) Mudanças de plano, assinatura e pagamento
   const hist = await get<{ owner_id: string; changed_at: string; source: string; old_row: Record<string, unknown> | null; new_row: Record<string, unknown> | null }>(
-    `cf_subscription_history?changed_at=gt.${since}&changed_at=lte.${encodeURIComponent(nowIso)}&select=owner_id,changed_at,source,old_row,new_row&order=changed_at`);
+    `cf_subscription_history?changed_at=gte.${f}&changed_at=lt.${t}&select=owner_id,changed_at,source,old_row,new_row&order=changed_at`);
   const changes = hist.filter((h) => h.old_row && h.new_row &&
     (h.old_row.plan !== h.new_row.plan || h.old_row.status !== h.new_row.status));
   if (changes.length) {
@@ -97,52 +91,56 @@ Deno.serve(async () => {
     for (const h of changes) {
       lines.push(`${hhmm(h.changed_at)} · <b>${esc(await emailOf(h.owner_id))}</b>: ${esc(h.old_row!.plan)}/${esc(h.old_row!.status)} → <b>${esc(h.new_row!.plan)}/${esc(h.new_row!.status)}</b> (origem: ${esc(h.source)})`);
     }
-    sections.push({ title: `Plano ou pagamento mudou (${changes.length})`, lines, urgent: true });
-    urgent = true;
+    sections.push({ title: `Planos e pagamentos que mudaram (${changes.length})`, lines, urgent: false });
   }
 
-  // 3) Visitas e instalações
-  const visits = await get<{ at: string; kind: string; platform: string | null; page: string | null; referrer: string | null }>(
-    `cf_warroom_visits?at=gt.${since}&at=lte.${encodeURIComponent(nowIso)}&select=at,kind,platform,page,referrer&order=at`);
+  const visits = await get<{ at: string; kind: string; platform: string | null; referrer: string | null }>(
+    `cf_warroom_visits?at=gte.${f}&at=lt.${t}&select=at,kind,platform,referrer&order=at`);
   const installs = visits.filter((v) => v.kind === 'instalacao');
-  if (installs.length) {
-    sections.push({
-      title: `App instalado e aberto pela primeira vez (${installs.length})`,
-      lines: installs.map((v) => `${hhmm(v.at)} · ${esc(plat(v.platform))}`),
-      urgent: true,
-    });
-    urgent = true;
-  }
   const site = visits.filter((v) => v.kind === 'visita_site');
   const app = visits.filter((v) => v.kind === 'visita_app');
-  const visitLines: string[] = [];
-  if (site.length) {
-    const refs = new Map<string, number>();
-    for (const v of site) { const r = v.referrer || 'acesso direto'; refs.set(r, (refs.get(r) ?? 0) + 1); }
-    visitLines.push(`<b>${site.length}</b> visita(s) ao site leguno.com.br · de onde vieram: ${[...refs].map(([r, n]) => `${esc(r)} (${n})`).join(', ')}`);
-  }
-  if (app.length) {
-    const plats = new Map<string, number>();
-    for (const v of app) { const p = plat(v.platform); plats.set(p, (plats.get(p) ?? 0) + 1); }
-    visitLines.push(`<b>${app.length}</b> acesso(s) ao app · ${[...plats].map(([p, n]) => `${esc(p)} (${n})`).join(', ')}`);
-  }
+  const count = (list: typeof visits, key: (v: typeof visits[number]) => string) => {
+    const m = new Map<string, number>();
+    for (const v of list) { const k = key(v); m.set(k, (m.get(k) ?? 0) + 1); }
+    return [...m].sort((x, y) => y[1] - x[1]).map(([k, n]) => `${esc(k)} (${n})`).join(', ');
+  };
+  const vl: string[] = [];
+  vl.push(`Visitas ao site: <b>${site.length}</b>${site.length ? ' · de onde vieram: ' + count(site, (v) => v.referrer || 'acesso direto') : ''}`);
+  vl.push(`Acessos ao app: <b>${app.length}</b>${app.length ? ' · ' + count(app, (v) => plat(v.platform)) : ''}`);
+  vl.push(`Instalações (primeira abertura no celular): <b>${installs.length}</b>${installs.length ? ' · ' + count(installs, (v) => plat(v.platform)) : ''}`);
+  sections.push({ title: 'Visitas e instalações', lines: vl, urgent: false });
 
-  // 4) Erros no app
-  const errs = await get<{ at: string; platform: string | null; screen: string | null; message: string; fingerprint: string }>(
-    `cf_app_errors?at=gt.${since}&at=lte.${encodeURIComponent(nowIso)}&select=at,platform,screen,message,fingerprint&order=at`);
+  const errs = await get<{ platform: string | null; screen: string | null; message: string; fingerprint: string }>(
+    `cf_app_errors?at=gte.${f}&at=lt.${t}&select=platform,screen,message,fingerprint&order=at`);
   if (errs.length) {
     const by = new Map<string, { n: number; e: typeof errs[number] }>();
     for (const e of errs) { const g = by.get(e.fingerprint); if (g) g.n++; else by.set(e.fingerprint, { n: 1, e }); }
     sections.push({
-      title: `Erro no app (${errs.length})`,
-      lines: [...by.values()].slice(0, 8).map(({ n, e }) =>
+      title: `Erros no app (${errs.length})`,
+      lines: [...by.values()].sort((x, y) => y.n - x.n).slice(0, 10).map(({ n, e }) =>
         `${n}× · ${esc(plat(e.platform))} · tela ${esc(e.screen || '?')}: ${esc(e.message.slice(0, 140))}`),
-      urgent: true,
+      urgent: false,
     });
-    urgent = true;
   }
 
-  // 5) Problemas do sistema (mudança de estado das verificações de saúde)
+  const hc = await get<{ check_key: string; status: string }>(
+    `cf_health_checks?at=gte.${f}&at=lt.${t}&status=in.(critico,atencao)&select=check_key,status`);
+  if (hc.length) {
+    const m = new Map<string, { c: number; a: number }>();
+    for (const h of hc) { const g = m.get(h.check_key) ?? { c: 0, a: 0 }; if (h.status === 'critico') g.c++; else g.a++; m.set(h.check_key, g); }
+    sections.push({
+      title: 'Alertas do sistema',
+      lines: [...m].map(([k, g]) => `${esc(CHECK[k] ?? k)}: ${g.c ? `<b>${g.c} verificação(ões) com problema</b>` : ''}${g.c && g.a ? ' · ' : ''}${g.a ? `${g.a} com atenção` : ''}`),
+      urgent: hc.some((h) => h.status === 'critico'),
+    });
+  }
+  return sections;
+}
+
+Deno.serve(async () => {
+  const now = new Date();
+
+  // Durante o dia, só avisa na hora se algo sair do ar (e quando voltar).
   const checks = await get<{ check_key: string; status: string; detail: string | null; at: string }>(
     `cf_health_checks?at=gt.${encodeURIComponent(new Date(now.getTime() - 15 * 60_000).toISOString())}&select=check_key,status,detail,at&order=at.desc`);
   const latest = new Map<string, { status: string; detail: string | null }>();
@@ -151,74 +149,55 @@ Deno.serve(async () => {
   const next: Record<string, string> = { ...prev };
   const probLines: string[] = [];
   for (const [k, c] of latest) {
-    next[k] = c.status;
     const was = prev[k];
-    if (was === c.status || c.status === 'sem_dados') continue;
-    if (c.status === 'critico' || c.status === 'atencao') {
-      probLines.push(`<b>${esc(CHECK[k] ?? k)}</b>: ${c.status === 'critico' ? 'PROBLEMA' : 'atenção'}${c.detail ? ' · ' + esc(c.detail) : ''}`);
-    } else if (was === 'critico' || was === 'atencao') {
+    if (c.status === 'sem_dados') continue;
+    // "atenção" não gera e-mail na hora: entra no resumo das 8h.
+    const now_ = c.status === 'critico' ? 'critico' : 'ok';
+    next[k] = now_;
+    if (was === now_) continue;
+    if (now_ === 'critico') {
+      probLines.push(`<b>${esc(CHECK[k] ?? k)}</b>: FORA DO AR / COM PROBLEMA${c.detail ? ' · ' + esc(c.detail) : ''}`);
+    } else if (was === 'critico') {
       probLines.push(`${esc(CHECK[k] ?? k)}: voltou ao normal`);
     }
   }
-  // Sem verificação nos últimos 15 minutos = a própria vigilância parou.
   if (!checks.length && prev.__vigia !== 'parado') {
     probLines.push('<b>A verificação automática de saúde não rodou nos últimos 15 minutos.</b>');
     next.__vigia = 'parado';
-  } else if (checks.length) next.__vigia = 'ok';
-  if (probLines.length) {
-    sections.unshift({ title: 'Problema no sistema', lines: probLines, urgent: true });
-    urgent = true;
+  } else if (checks.length) {
+    if (prev.__vigia === 'parado') probLines.push('A verificação automática de saúde voltou a rodar.');
+    next.__vigia = 'ok';
   }
 
-  // Decide se envia agora
   const dayStart = new Date(Date.UTC(brt(now).getUTCFullYear(), brt(now).getUTCMonth(), brt(now).getUTCDate(), 3)).toISOString();
   const today = await mailsSince(dayStart);
-  const hourBrt = brt(now).getUTCHours();
-  const lastMail = today[0]?.at ? new Date(today[0].at).getTime() : 0;
-  const visitsDue = visitLines.length > 0 && hourBrt >= 7 && hourBrt < 23 && now.getTime() - lastMail >= 60 * 60_000;
-  if (visitLines.length) sections.push({ title: 'Visitas', lines: visitLines, urgent: false });
-
   let sent = false;
-  const canSend = today.length < DAILY_LIMIT;
-  if (sections.length && canSend && (urgent || visitsDue)) {
-    const head = sections.filter((s) => s.urgent).map((s) => s.title.replace(/ \(\d+\)$/, '')).join(' · ') || 'Visitas';
-    sent = await send(head, sections, urgent);
+  if (probLines.length && today.length < DAILY_LIMIT) {
+    sent = await send('EMERGÊNCIA · Problema no sistema', [{ title: 'Problema no sistema', lines: probLines, urgent: true }], true);
   }
-  // Avança o marcador quando avisou, ou quando não havia nada para avisar.
-  // Visitas que ainda esperam a hora certa continuam guardadas para o próximo e-mail.
-  if (sent || (!urgent && !visitLines.length)) await setState('cursor', { at: nowIso });
-  await setState('checks', next);
+  if (sent || !probLines.length) await setState('checks', next);
 
-  // Resumo diário às 8h (horário de Brasília)
+  // Resumo do dia anterior às 8h (horário de Brasília): o único e-mail do dia.
+  const hourBrt = brt(now).getUTCHours();
   const todayBrt = brt(now).toISOString().substring(0, 10);
   const lastDaily = (await state<{ day: string }>('daily'))?.day;
   if (hourBrt >= 8 && lastDaily !== todayBrt) {
     const y0 = new Date(Date.parse(dayStart) - 24 * 3600_000).toISOString();
-    const y1 = dayStart;
-    const range = `at=gte.${encodeURIComponent(y0)}&at=lt.${encodeURIComponent(y1)}`;
-    const v = await get<{ kind: string }>(`cf_warroom_visits?${range}&select=kind`);
-    const e = await get<{ id: number }>(`cf_app_errors?${range}&select=id`);
-    const nAcc = await get<{ owner_id: string }>(`cf_subscriptions?created_at=gte.${encodeURIComponent(y0)}&created_at=lt.${encodeURIComponent(y1)}&select=owner_id`);
+    const sections = await collect(y0, dayStart);
     const paying = await get<{ owner_id: string }>(`cf_subscriptions?status=eq.active&internal=is.false&select=owner_id`);
     const trials = await get<{ owner_id: string }>(`cf_subscriptions?status=eq.trialing&internal=is.false&select=owner_id`);
-    const c = (k: string) => v.filter((x) => x.kind === k).length;
-    const ok = await send(`Resumo de ontem (${brt(new Date(y0)).toISOString().substring(8, 10)}/${brt(new Date(y0)).toISOString().substring(5, 7)})`, [{
-      title: 'Ontem no Léguno',
-      lines: [
-        `Visitas ao site: <b>${c('visita_site')}</b>`,
-        `Acessos ao app: <b>${c('visita_app')}</b>`,
-        `Instalações (primeira abertura no celular): <b>${c('instalacao')}</b>`,
-        `Contas novas: <b>${nAcc.length}</b>`,
-        `Erros no app: <b>${e.length}</b>`,
-        `Hoje: <b>${paying.length}</b> conta(s) pagante(s) e <b>${trials.length}</b> em teste grátis`,
-      ],
+    sections.unshift({
+      title: 'Situação hoje',
+      lines: [`<b>${paying.length}</b> conta(s) pagante(s) e <b>${trials.length}</b> em teste grátis`],
       urgent: false,
-    }], false);
+    });
+    const d = brt(new Date(y0)).toISOString();
+    const ok = await send(`Resumo de ontem (${d.substring(8, 10)}/${d.substring(5, 7)})`, sections, false);
     if (ok) {
       await setState('daily', { day: todayBrt });
       await fetch(`${URL_}/rest/v1/rpc/cf_warroom_cleanup`, { method: 'POST', headers: H, body: '{}' });
     }
   }
 
-  return Response.json({ sent, urgent, sections: sections.map((s) => s.title) });
+  return Response.json({ sent, emergency: probLines.length > 0 });
 });
