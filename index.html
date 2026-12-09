@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-<script>/* Léguno: links de confirmação de cadastro vão para o app certo */(function(){var u=(location.search||"")+(location.hash||"");if(/type=(signup|invite|magiclink|email_change)|error_code=otp_expired|access_denied/.test(u)){location.replace("https://app.leguno.com.br/"+(location.search||"")+(location.hash||""));}})();</script>
+<script>/* Léguno: links de confirmação de cadastro vão para o app certo */(function(){var u=(location.search||"")+(location.hash||"");if(/type=recovery/.test(u)){location.replace("https://app.leguno.com.br/?nova_senha=1"+(location.hash||""));}else if(/type=(signup|invite|magiclink|email_change)|error_code=otp_expired|access_denied/.test(u)){location.replace("https://app.leguno.com.br/"+(location.search||"")+(location.hash||""));}})();</script>
 
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#111827">
