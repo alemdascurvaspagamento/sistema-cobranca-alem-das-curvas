@@ -2,7 +2,8 @@
 // - Todo dia às 8h: UM e-mail com o resumo completo do dia anterior
 //   (contas novas, planos e pagamentos, visitas, instalações, erros e alertas).
 // - Fora disso, só avisa na hora se algo sair do ar (e quando voltar ao normal)
-//   ou se alguém se cadastrou e, depois de 30 minutos, ainda não conseguiu entrar no app.
+//   ou se alguém se cadastrou e, depois de 30 minutos, ainda não conseguiu entrar no app,
+//   ou se o Asaas (pagamentos) for barrado ou der erro ao gravar um aviso (no máximo 1 e-mail por hora).
 
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -207,6 +208,34 @@ Deno.serve(async () => {
     stuckLines.push('Sugestão: mande para a pessoa entrar em <b>app.leguno.com.br</b> (ou no app do celular), tocar em <b>Entrar</b> e usar o e-mail e a senha do cadastro. Se esqueceu a senha, tocar em <b>Esqueci minha senha</b>.');
     const ok = await send('ATENÇÃO · Cadastro sem conseguir entrar', [{ title: 'Pessoas que se cadastraram e ainda não entraram', lines: stuckLines, urgent: true }], true);
     if (ok) await setState('stuck', [...alerted, ...stuckIds].slice(-300));
+  }
+
+  // Asaas barrado: o aviso de pagamento foi recusado (401) ou deu erro ao gravar (500).
+  // Só conta quando chegou um aviso de verdade (com nome de evento) ou erro nosso; avisa no máximo 1 vez por hora.
+  const aCur = (await state<{ at: string }>('asaas'))?.at ?? new Date(now.getTime() - 10 * 60_000).toISOString();
+  const fal = await get<{ at: string; status: number; motivo: string; evento: string | null }>(
+    `cf_warroom_asaas_falhas?at=gt.${encodeURIComponent(aCur)}&select=at,status,motivo,evento&order=at`);
+  const reais = fal.filter((x) => x.evento || x.status >= 500);
+  if (!reais.length) {
+    if (fal.length) await setState('asaas', { at: now.toISOString() });
+  } else {
+    const lastA = (await state<{ at: string }>('asaas_mail'))?.at;
+    const okHora = !lastA || now.getTime() - new Date(lastA).getTime() >= 3600_000;
+    if (okHora && (await mailsSince(dayStart)).length < DAILY_LIMIT) {
+      const by = new Map<string, number>();
+      for (const x of reais) {
+        const k = `${x.status} · ${x.motivo}${x.evento ? ' · aviso: ' + x.evento : ''}`;
+        by.set(k, (by.get(k) ?? 0) + 1);
+      }
+      const lines = [...by].map(([k, n]) => `${n}× ${esc(k)}`);
+      lines.push(`Primeira tentativa às ${hhmm(reais[0].at)}, última às ${hhmm(reais[reais.length - 1].at)}.`);
+      lines.push('O Asaas tenta de novo sozinho. Confira em <b>Asaas › Integrações › Webhooks › Logs de Webhooks</b>. Se o código secreto mudou, ele precisa ser o mesmo nos dois lados: <b>ASAAS_WEBHOOK_TOKEN</b> no Supabase e o <b>Token de autenticação</b> no Asaas.');
+      const ok = await send('EMERGÊNCIA · Asaas barrado', [{ title: 'Avisos de pagamento do Asaas recusados', lines, urgent: true }], true);
+      if (ok) {
+        await setState('asaas', { at: now.toISOString() });
+        await setState('asaas_mail', { at: now.toISOString() });
+      }
+    }
   }
 
   // Resumo do dia anterior às 8h (horário de Brasília): o único e-mail do dia.

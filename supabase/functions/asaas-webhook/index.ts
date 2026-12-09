@@ -15,9 +15,26 @@ function sameText(a: string, b: string): boolean {
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("ok");
 
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  // Anota no banco os avisos recusados ou com erro, para o War Room avisar o Daniel.
+  // Se a anotação falhar, nada muda na resposta ao Asaas.
+  const falha = async (status: number, motivo: string, evento?: string | null) => {
+    try {
+      await db.rpc("cf_asaas_falha", { p_status: status, p_motivo: motivo, p_evento: evento ?? null });
+    } catch (_) { /* ignora */ }
+  };
+
   const secret = Deno.env.get("ASAAS_WEBHOOK_TOKEN") ?? "";
   const sent = req.headers.get("asaas-access-token") ?? "";
-  if (!secret || !sameText(secret, sent)) return new Response("unauthorized", { status: 401 });
+  if (!secret || !sameText(secret, sent)) {
+    let evento: string | null = null;
+    try {
+      const t = JSON.parse(await req.text());
+      if (typeof t?.event === "string") evento = t.event.slice(0, 60);
+    } catch (_) { /* corpo sem JSON */ }
+    await falha(401, !secret ? "código secreto não configurado no Léguno" : sent ? "código secreto diferente do combinado" : "chegou sem código secreto", evento);
+    return new Response("unauthorized", { status: 401 });
+  }
 
   let body: { event?: string; payment?: Record<string, unknown>; subscription?: Record<string, unknown> };
   try {
@@ -25,13 +42,13 @@ Deno.serve(async (req) => {
   } catch {
     return new Response("json inválido", { status: 400 });
   }
-  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
   // Avisos de assinatura (removida ou inativada no Asaas).
   if (!body.payment && body.subscription) {
     const { error } = await db.rpc("cf_asaas_subscription_event", { p_event: body.event ?? "", p_sub: body.subscription });
     if (error) {
       console.error("asaas-webhook (assinatura):", error.message);
+      await falha(500, "erro ao gravar aviso de assinatura", body.event);
       return new Response("erro ao gravar", { status: 500 });
     }
     return new Response("ok");
@@ -41,6 +58,7 @@ Deno.serve(async (req) => {
   const { error } = await db.rpc("cf_asaas_apply", { p_event: body.event ?? "", p_payment: body.payment });
   if (error) {
     console.error("asaas-webhook:", error.message);
+    await falha(500, "erro ao gravar aviso de pagamento", body.event);
     // 500 faz o Asaas tentar de novo mais tarde.
     return new Response("erro ao gravar", { status: 500 });
   }
