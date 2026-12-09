@@ -1,7 +1,8 @@
 // War Room do Léguno: roda a cada 5 minutos.
 // - Todo dia às 8h: UM e-mail com o resumo completo do dia anterior
 //   (contas novas, planos e pagamentos, visitas, instalações, erros e alertas).
-// - Fora disso, só avisa na hora se algo sair do ar (e quando voltar ao normal).
+// - Fora disso, só avisa na hora se algo sair do ar (e quando voltar ao normal)
+//   ou se alguém se cadastrou e, depois de 30 minutos, ainda não conseguiu entrar no app.
 
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -24,6 +25,13 @@ async function state<T>(key: string): Promise<T | null> {
 }
 const setState = (key: string, value: unknown) =>
   post('cf_warroom_state', { key, value, updated_at: new Date().toISOString() });
+
+async function userOf(id: string): Promise<{ email: string; confirmed: boolean }> {
+  const r = await fetch(`${URL_}/auth/v1/admin/users/${id}`, { headers: H });
+  if (!r.ok) return { email: 'e-mail não encontrado', confirmed: false };
+  const u = await r.json();
+  return { email: u?.email ?? 'sem e-mail', confirmed: !!u?.email_confirmed_at };
+}
 
 async function emailOf(id: string): Promise<string> {
   const r = await fetch(`${URL_}/auth/v1/admin/users/${id}`, { headers: H });
@@ -176,6 +184,30 @@ Deno.serve(async () => {
     sent = await send('EMERGÊNCIA · Problema no sistema', [{ title: 'Problema no sistema', lines: probLines, urgent: true }], true);
   }
   if (sent || !probLines.length) await setState('checks', next);
+
+  // Cadastro que não chegou a entrar no app (sem perfil criado) depois de 30 minutos: avisa uma vez.
+  const t30 = encodeURIComponent(new Date(now.getTime() - 30 * 60_000).toISOString());
+  const t3d = encodeURIComponent(new Date(now.getTime() - 3 * 24 * 3600_000).toISOString());
+  const fresh = await get<{ owner_id: string; created_at: string }>(
+    `cf_subscriptions?created_at=lt.${t30}&created_at=gt.${t3d}&internal=is.false&select=owner_id,created_at&order=created_at`);
+  const alerted = (await state<string[]>('stuck')) ?? [];
+  const stuckIds: string[] = [];
+  const stuckLines: string[] = [];
+  for (const f of fresh) {
+    if (alerted.includes(f.owner_id)) continue;
+    const prof = await get<{ owner_id: string }>(`cf_profiles?owner_id=eq.${f.owner_id}&select=owner_id`);
+    if (prof.length) continue;
+    const u = await userOf(f.owner_id);
+    stuckIds.push(f.owner_id);
+    stuckLines.push(`<b>${esc(u.email)}</b> · cadastrou às ${hhmm(f.created_at)} · ${u.confirmed
+      ? 'confirmou o e-mail, mas ainda não entrou no app'
+      : '<b>ainda não confirmou o e-mail</b> (pode ter ido para o spam)'}`);
+  }
+  if (stuckLines.length && (await mailsSince(dayStart)).length < DAILY_LIMIT) {
+    stuckLines.push('Sugestão: mande para a pessoa entrar em <b>app.leguno.com.br</b> (ou no app do celular), tocar em <b>Entrar</b> e usar o e-mail e a senha do cadastro. Se esqueceu a senha, tocar em <b>Esqueci minha senha</b>.');
+    const ok = await send('ATENÇÃO · Cadastro sem conseguir entrar', [{ title: 'Pessoas que se cadastraram e ainda não entraram', lines: stuckLines, urgent: true }], true);
+    if (ok) await setState('stuck', [...alerted, ...stuckIds].slice(-300));
+  }
 
   // Resumo do dia anterior às 8h (horário de Brasília): o único e-mail do dia.
   const hourBrt = brt(now).getUTCHours();
