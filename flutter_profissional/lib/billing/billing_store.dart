@@ -602,10 +602,17 @@ class BillingStore extends ChangeNotifier {
   }
 
   void removeLastPayment(String studentId, {DateTime? month}) {
-    if (_financeLocked()) return;
     final list = _payments[_payKey(studentId, month ?? selectedMonth)];
     if (list == null || list.isEmpty) return;
-    final removed = list.removeLast();
+    removePaymentAt(studentId, list.length - 1, month: month);
+  }
+
+  /// Cancela um pagamento específico (posição na lista do mês).
+  void removePaymentAt(String studentId, int index, {DateTime? month}) {
+    if (_financeLocked()) return;
+    final list = _payments[_payKey(studentId, month ?? selectedMonth)];
+    if (list == null || index < 0 || index >= list.length) return;
+    final removed = list.removeAt(index);
     _recentPayments.removeWhere((k, _) => k.startsWith('$studentId|'));
     if (removed.id.isNotEmpty) sink?.deletePayment(removed.id);
     _changed();

@@ -477,9 +477,30 @@ class StudentBillCard extends StatelessWidget {
                       style: CF.body(15, color: CF.blue, weight: FontWeight.w600)),
                   const Icon(Icons.chevron_right_rounded, size: 20, color: CF.blue),
                 ]),
-                if (!unpaid) _MoreMenu(plan: plan),
+                if (!unpaid) Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (store.payments(plan.id).isNotEmpty) ...[
+                    TextButton.icon(
+                      onPressed: () => confirmUndoPayment(context, plan),
+                      style: TextButton.styleFrom(foregroundColor: CF.red, minimumSize: const Size(0, 40)),
+                      icon: const Icon(Icons.cancel_outlined, size: 18),
+                      label: const Text('Cancelar pagamento'),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  _MoreMenu(plan: plan),
+                ]),
               ],
             ),
+            if (unpaid && received > 0)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => confirmUndoPayment(context, plan),
+                  style: TextButton.styleFrom(foregroundColor: CF.red, minimumSize: const Size(0, 40)),
+                  icon: const Icon(Icons.cancel_outlined, size: 18),
+                  label: const Text('Cancelar pagamento'),
+                ),
+              ),
             if (unpaid) ...[
               const SizedBox(height: 10),
               Row(children: [
@@ -897,7 +918,7 @@ class _MoreMenu extends StatelessWidget {
         const PopupMenuItem(value: 'pix', child: Text('Pix com o valor')),
         const PopupMenuItem(value: 'vacation', child: Text('Férias ou ausência')),
         const PopupMenuItem(value: 'due', child: Text('Mudar dia de vencimento')),
-        if (hasPayments) const PopupMenuItem(value: 'undo', child: Text('Desfazer último pagamento')),
+        if (hasPayments) const PopupMenuItem(value: 'undo', child: Text('Cancelar pagamento')),
       ],
     );
   }
@@ -1048,7 +1069,7 @@ class _BillDetail extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       child: TextButton(
                         onPressed: () => confirmUndoPayment(context, plan),
-                        child: const Text('Desfazer último pagamento'),
+                        child: const Text('Cancelar pagamento'),
                       ),
                     ),
                   ]),
@@ -1446,7 +1467,8 @@ class _LessonEditorState extends State<_LessonEditor> {
               Text(error!, style: CF.body(15, color: CF.red, weight: FontWeight.w600)),
             ],
             const SizedBox(height: 18),
-            Row(children: [
+            // Em tela estreita os botões descem de linha; o Salvar nunca sai da tela.
+            Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, runSpacing: 8, children: [
               if (line.record != null && !_isPlainExtra(line.record!))
                 TextButton(onPressed: _clear, child: const Text('Voltar ao normal')),
               if (line.isExtra)
@@ -1461,7 +1483,6 @@ class _LessonEditorState extends State<_LessonEditor> {
                   },
                   child: const Text('Desmarcar'),
                 ),
-              const Spacer(),
               FilledButton(onPressed: _save, child: Text('Salvar ${_t.session}')),
             ]),
           ]),
@@ -1804,24 +1825,50 @@ Future<void> confirmUndoPayment(BuildContext context, StudentPlan plan) async {
   final store = BillingStore.instance;
   final list = store.payments(plan.id);
   if (list.isEmpty) return;
-  final last = list.last;
+  var index = list.length - 1;
+  if (list.length > 1) {
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      useSafeArea: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Qual pagamento cancelar?', style: CF.body(20, weight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          for (var i = 0; i < list.length; i++)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.check_circle_rounded, color: CF.green),
+              title: Text('${money(list[i].amount)} · ${list[i].method}', style: CF.body(16, weight: FontWeight.w600)),
+              subtitle: Text('Recebido em ${ddmm(list[i].date)}'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.pop(ctx, i),
+            ),
+        ]),
+      ),
+    );
+    if (picked == null) return;
+    index = picked;
+  }
+  if (!context.mounted) return;
+  final chosen = list[index];
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('Desfazer pagamento?'),
-      content: Text('O pagamento de ${money(last.amount)} em ${ddmm(last.date)} será removido '
-          'e o valor volta a ficar em aberto.'),
+      title: const Text('Cancelar pagamento?'),
+      content: Text('O pagamento de ${money(chosen.amount)} (${chosen.method}) em ${ddmm(chosen.date)} será cancelado '
+          'e o valor volta a ficar em aberto. Isso só corrige o registro no Léguno: nenhum dinheiro é devolvido.'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Manter')),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: CF.red),
           onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('Desfazer pagamento'),
+          child: const Text('Cancelar pagamento'),
         ),
       ],
     ),
   );
-  if (ok == true) store.removeLastPayment(plan.id);
+  if (ok == true) store.removePaymentAt(plan.id, index);
 }
 
 Future<void> openDueDayDialog(BuildContext context, StudentPlan plan) async {

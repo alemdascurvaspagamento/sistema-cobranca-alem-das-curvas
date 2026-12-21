@@ -102,6 +102,7 @@ class AdminAccount {
     this.currentPeriodEnd,
     this.platform,
     this.lastSeen,
+    this.pay = const {},
   });
 
   final String ownerId;
@@ -122,6 +123,9 @@ class AdminAccount {
   final String? platform;
   final DateTime? lastSeen;
 
+  /// Por onde a conta paga: via = apple, apple_teste, site, cortesia ou nenhum.
+  final Map<String, dynamic> pay;
+
   static DateTime? _d(Object? v) => v == null ? null : DateTime.tryParse(v as String)?.toLocal();
 
   factory AdminAccount.fromJson(Map<String, dynamic> j) => AdminAccount(
@@ -140,6 +144,7 @@ class AdminAccount {
         clients: (j['clients'] as num?)?.toInt() ?? 0,
         platform: j['platform'] as String?,
         lastSeen: _d(j['last_seen']),
+        pay: j['pay'] is Map ? Map<String, dynamic>.from(j['pay'] as Map) : const {},
       );
 
   /// Dias que faltam do teste (0 no último dia).
@@ -163,6 +168,19 @@ class AdminAccount {
     if (a == null) return b;
     if (b == null) return a;
     return a.isAfter(b) ? a : b;
+  }
+
+  /// Texto curto de por onde a pessoa paga.
+  String get payLabel {
+    final product = (pay['product'] as String? ?? '');
+    final cycle = product.endsWith('.anual') ? ' (anual)' : product.endsWith('.mensal') ? ' (mensal)' : '';
+    return switch (pay['via'] as String?) {
+      'apple' => 'App Store (Apple)$cycle',
+      'apple_teste' => 'Apple · compra de teste$cycle',
+      'site' => 'Site (cartão/Pix/boleto)',
+      'cortesia' => 'Cortesia (não paga)',
+      _ => state == 'trialing' ? 'Ainda não pagou · teste grátis' : 'Ainda não pagou',
+    };
   }
 
   String get platformLabel => switch ((platform ?? '').toLowerCase()) {

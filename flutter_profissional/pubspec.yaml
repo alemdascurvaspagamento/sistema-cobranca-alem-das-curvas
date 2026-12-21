@@ -18,6 +18,8 @@ dependencies:
   qr_flutter: ^4.1.0
   excel: ^4.0.6
   file_saver: ^0.2.9
+  pdf: ^3.11.1
+  shared_preferences: ^2.3.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -27,4 +29,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/assistente/
+    - assets/fonts/
+    - assets/icon/icon.png
 

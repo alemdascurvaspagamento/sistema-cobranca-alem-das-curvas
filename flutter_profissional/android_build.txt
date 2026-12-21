@@ -7,3 +7,4 @@ build 2026-11-17T20:54:24Z v1.0.1 alunos de 5 em 5 e botão de relatórios
 build 2026-11-23T17:09:23Z v1.0.2: Agenda Grátis, sem limite de alunos, textos para as lojas, Fiscal só para contas de teste
 build 2026-11-23T18:05:51Z v1.0.2: link de confirmação de e-mail abre o Léguno
 1.0.3: Léa e Léo, Minhas missões (30/11)
+1.0.4: teclado não cobre o Salvar, agenda de hoje nas missões, confirmação para quem paga, Saúde e Segurança (01/12)
