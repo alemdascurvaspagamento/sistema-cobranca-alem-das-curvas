@@ -477,7 +477,7 @@ class StudentBillCard extends StatelessWidget {
                       style: CF.body(15, color: CF.blue, weight: FontWeight.w600)),
                   const Icon(Icons.chevron_right_rounded, size: 20, color: CF.blue),
                 ]),
-                if (!unpaid) Row(mainAxisSize: MainAxisSize.min, children: [
+                if (!unpaid) Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   if (store.payments(plan.id).isNotEmpty) ...[
                     TextButton.icon(
                       onPressed: () => confirmUndoPayment(context, plan),
@@ -485,7 +485,6 @@ class StudentBillCard extends StatelessWidget {
                       icon: const Icon(Icons.cancel_outlined, size: 18),
                       label: const Text('Cancelar pagamento'),
                     ),
-                    const SizedBox(width: 6),
                   ],
                   _MoreMenu(plan: plan),
                 ]),
